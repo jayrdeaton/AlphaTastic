@@ -1,7 +1,7 @@
 import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID, PUZZLE_GAME_IDS, type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
 
 export type PuzzleLength = 'short' | 'medium' | 'long'
-export type WordSearchOptions = { grid: 'small' | 'medium' | 'large'; directions: 'straight' | 'diagonal' | 'backward' }
+export type WordSearchOptions = { grid: 'small' | 'medium' | 'large'; directions: 'straight' | 'diagonal' | 'backward'; timer?: '30' | '45' | '60' }
 export type JumbleOptions = { answers: '3' | '5' | '10'; length: PuzzleLength }
 export type CryptogramOptions = { length: PuzzleLength; headStart: '1' | '3' | '5' }
 export type PuzzleOptionsByGame = { [WORD_SEARCH_GAME_ID]: WordSearchOptions; [JUMBLE_GAME_ID]: JumbleOptions; [CRYPTOGRAM_GAME_ID]: CryptogramOptions }
@@ -44,9 +44,19 @@ export const PUZZLE_GAME_SETUP: Record<PuzzleGameId, PuzzleGameSetup> = {
           { value: 'diagonal', label: 'Diagonal', icon: 'arrow-top-right' },
           { value: 'backward', label: 'Backward', icon: 'swap-horizontal' }
         ]
+      },
+      {
+        key: 'timer',
+        label: 'Pass & Play turn timer',
+        caption: 'Timer',
+        choices: [
+          { value: '30', label: '30 seconds', icon: 'timer-outline' },
+          { value: '45', label: '45 seconds', icon: 'timer-sand' },
+          { value: '60', label: '60 seconds', icon: 'timer' }
+        ]
       }
     ],
-    defaults: { grid: 'medium', directions: 'diagonal' }
+    defaults: { grid: 'medium', directions: 'diagonal', timer: '45' }
   },
   [JUMBLE_GAME_ID]: {
     title: 'Jumble',

@@ -15,6 +15,7 @@ import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { clearJumbleSlot, clearJumbleSlots, drawJumbleRound, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, type JumbleRound, type JumbleSlots, placeJumbleTile, revealJumbleLetter } from '@/utils/jumble'
 
+import type { PuzzlePnpResult } from './PuzzlePnpRound'
 import { formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
 
@@ -162,7 +163,7 @@ type Game = { round: JumbleRound | null; startedAt: number }
 
 // A prototype: a run of scrambled answers from one of the active player's packs. Their settings say how
 // many and how long (see jumble.ts). Nothing is saved yet, and it adds to no stats.
-export const JumbleScreen = (): JSX.Element => {
+export const JumbleScreen = ({ multiplayer }: { multiplayer?: { onComplete: (result: PuzzlePnpResult) => void } } = {}): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const insets = useSafeAreaInsets()
   const { selectedPackKeys } = usePackSelection()
@@ -205,10 +206,15 @@ export const JumbleScreen = (): JSX.Element => {
       setAdvancing(true)
       return
     }
+    if (multiplayer) {
+      const elapsed = Date.now() - startedAt
+      multiplayer.onComplete({ won: true, elapsedMs: elapsed, hints, message: `You unscrambled all ${total}${hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`} in ${formatElapsed(elapsed)}.` })
+      return
+    }
     win()
     playWin()
     setElapsedMs(Date.now() - startedAt)
-  }, [index, total, startedAt, correctGuess, playCorrect, win, playWin])
+  }, [index, total, startedAt, correctGuess, playCorrect, multiplayer, hints, win, playWin])
   const handleHint = useCallback(() => setHints((count) => count + 1), [])
   // Opening the clue is a hint too, as Hangman's is.
   const showClue = useCallback(() => {

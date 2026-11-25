@@ -1,10 +1,12 @@
 import type { GamePreviewProps, GuidelessGameDefinition } from '@tastic/shell'
+import { useLocalSearchParams } from 'expo-router'
 import { ComponentType, JSX } from 'react'
 import { Portal } from 'react-native-paper'
 
 import { CryptogramScreen } from '@/components/CryptogramScreen'
 import { JumbleScreen } from '@/components/JumbleScreen'
 import { PuzzleGameArt } from '@/components/PuzzleArt'
+import { type PuzzlePnpResult, PuzzlePnpRound } from '@/components/PuzzlePnpRound'
 import { WordSearchScreen } from '@/components/WordSearchScreen'
 import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID, type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
 
@@ -15,11 +17,27 @@ const NoStats = (): null => null
 
 const puzzleGame = (id: PuzzleGameId, title: string, blurb: string, Screen: ComponentType): GuidelessGameDefinition => {
   // Its own Portal host keeps the fireworks and the solved card with this screen.
-  const PlayScreen = (): JSX.Element => (
-    <Portal.Host>
-      <Screen />
-    </Portal.Host>
-  )
+  const PlayScreen = (): JSX.Element => {
+    const { mode } = useLocalSearchParams<{ mode?: string }>()
+    if (mode === 'pnp') {
+      return (
+        <Portal.Host>
+          <PuzzlePnpRound
+            gameLabel={title}
+            renderTurn={(turnId, turnIndex, onComplete) => {
+              const ScreenWithProps = Screen as ComponentType<{ multiplayer: { onComplete: (result: PuzzlePnpResult) => void } }>
+              return <ScreenWithProps key={`${turnId}:${turnIndex}`} multiplayer={{ onComplete }} />
+            }}
+          />
+        </Portal.Host>
+      )
+    }
+    return (
+      <Portal.Host>
+        <Screen />
+      </Portal.Host>
+    )
+  }
   const Preview = ({ width, height }: GamePreviewProps): JSX.Element => <PuzzleGameArt game={id} width={width} height={height} />
   return { id, title, blurb, Preview, reducers: {}, useLoadout: OWN_LOADOUT, PlayScreen, keepStatusBar: true, StatsSections: NoStats }
 }

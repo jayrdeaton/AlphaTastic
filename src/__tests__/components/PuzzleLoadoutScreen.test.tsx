@@ -44,10 +44,20 @@ describe('the setup pages', () => {
       expect(screen.getByLabelText(second)).toBeTruthy()
       expect(screen.getByTestId('puzzle-summary')).toHaveTextContent(summary)
       expect(screen.queryByText('1 Player')).toBeNull()
-      expect(screen.queryByLabelText('Add player')).toBeNull()
+      expect(screen.getByLabelText('Add player')).toBeTruthy()
 
       await fireEvent.press(screen.getByText('Ready'))
       expect(router.push).toHaveBeenCalledWith(puzzleGameHref(game))
+    })
+
+    it('adds Pass & Play seats and starts puzzle multiplayer', async () => {
+      const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
+
+      await fireEvent.press(screen.getByLabelText('Add player'))
+
+      expect(store.getState().round.pnp.session.players).toHaveLength(2)
+      await fireEvent.press(screen.getByText('Ready'))
+      expect(router.push).toHaveBeenCalledWith(puzzleGameHref(JUMBLE_GAME_ID, 'pnp'))
     })
 
     it("saves a change as this player's, for this game alone", async () => {

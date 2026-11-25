@@ -15,6 +15,7 @@ import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { assignGuess, type CryptogramBoard, type CryptogramGuesses, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
 
 import { PuzzleKeyboard } from './PuzzleKeyboard'
+import type { PuzzlePnpResult } from './PuzzlePnpRound'
 import { formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
 
@@ -147,7 +148,7 @@ type Game = { board: CryptogramBoard | null; startedAt: number }
 // A prototype: one answer from the active player's packs in a letter-for-letter code. Their settings say
 // how long it can run and how many letters start solved (see cryptogram.ts). Nothing is saved yet,
 // and it adds to no stats.
-export const CryptogramScreen = (): JSX.Element => {
+export const CryptogramScreen = ({ multiplayer }: { multiplayer?: { onComplete: (result: PuzzlePnpResult) => void } } = {}): JSX.Element => {
   const insets = useSafeAreaInsets()
   const { selectedPackKeys } = usePackSelection()
   const { options } = usePuzzleOptions(CRYPTOGRAM_GAME_ID)
@@ -168,10 +169,16 @@ export const CryptogramScreen = (): JSX.Element => {
     setElapsedMs(null)
   }, [draw])
   const handleSolved = useCallback(() => {
+    if (multiplayer) {
+      const elapsed = Date.now() - startedAt
+      const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
+      multiplayer.onComplete({ won: true, elapsedMs: elapsed, hints, message: `${board?.answer ?? 'Puzzle'}, cracked${help} in ${formatElapsed(elapsed)}.` })
+      return
+    }
     win()
     playWin()
     setElapsedMs(Date.now() - startedAt)
-  }, [startedAt, win, playWin])
+  }, [startedAt, multiplayer, hints, board?.answer, win, playWin])
   const handleHint = useCallback(() => setHints((count) => count + 1), [])
   // Opening the clue is a hint too, as Hangman's is.
   const showClue = useCallback(() => {

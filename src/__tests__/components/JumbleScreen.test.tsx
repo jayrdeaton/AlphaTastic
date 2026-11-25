@@ -26,12 +26,13 @@ const puzzle = (answer: string): JumblePuzzle => {
 }
 const ROUND: JumbleRound = { packKey: 'test', packLabel: 'Test Pack', puzzles: ['CAT', 'DOG', 'OWL', 'HEN', 'RED FOX'].map(puzzle) }
 
+type MultiplayerProps = { multiplayer?: { onComplete: (result: { won: boolean; elapsedMs?: number; message: string }) => void } }
 type Screen = Awaited<ReturnType<typeof renderScreen>>
-const renderScreen = () =>
+const renderScreen = (props: MultiplayerProps = {}) =>
   render(
     <Providers>
       <Portal.Host>
-        <JumbleScreen />
+        <JumbleScreen {...props} />
       </Portal.Host>
     </Providers>
   )
@@ -140,5 +141,15 @@ describe('JumbleScreen', () => {
     const screen = await renderScreen()
 
     expect(screen.getByText('None of your selected packs has enough answers of the right length.')).toBeTruthy()
+  })
+
+  it('reports a solved Pass & Play round without showing the solo celebration', async () => {
+    const onComplete = jest.fn()
+    jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX')] })
+    const screen = await renderScreen({ multiplayer: { onComplete } })
+    await pressTiles(screen, [0, 1, 2, 3, 4, 5])
+
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ won: true, message: expect.stringContaining('You unscrambled all 1') }))
+    expect(screen.queryByText('Puzzle Solved!')).toBeNull()
   })
 })

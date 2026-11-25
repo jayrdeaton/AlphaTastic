@@ -208,6 +208,22 @@ const roundSlice = createSlice({
       if (action.payload === 'write' && session.players.length < MIN_WRITE_PLAYERS) return
       session.source = action.payload
     },
+    // The current seat taking a turn in a puzzle game's Pass & Play session. Unlike Hangman's
+    // authoring/guessing phases, puzzle turns are resolved directly by their screen.
+    setPuzzlePnpTurn: (state, action: PayloadAction<string>) => {
+      const { session } = state.pnp
+      if (session.players.some((player) => player.id === action.payload)) session.turnId = action.payload
+    },
+    recordPuzzlePnpResult: (state, action: PayloadAction<{ seatId: string; result: 'win' | 'loss' }>) => {
+      const { seatId, result } = action.payload
+      if (!state.pnp.session.players.some((player) => player.id === seatId)) return
+      const standing = getStanding(state.pnp.session, seatId)
+      state.pnp.session.standings[seatId] = { played: standing.played + 1, wins: standing.wins + (result === 'win' ? 1 : 0) }
+    },
+    startPuzzlePnpSession: (state) => {
+      clearStandings(state.pnp.session)
+      state.pnp.phase = null
+    },
     // A fresh, blank board for the next word. When the round on the board was decided (its result is
     // in the standings), whoever guessed it writes this one: the session moves around the table here, at
     // the next prompt, rather than the moment the round ended, so a round resumed mid-guess after a

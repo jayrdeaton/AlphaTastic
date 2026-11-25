@@ -1,21 +1,29 @@
 import { FadingScrollView } from '@rific/auto-paper'
-import { Button } from '@rific/feedback-press'
+import { Button, IconButton } from '@rific/feedback-press'
+import type { Profile } from '@tastic/profile'
 import { router, useIsFocused } from 'expo-router'
-import { JSX, type ReactNode, useCallback, useRef, useState } from 'react'
+import { JSX, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useDispatch, useSelector, useStore } from 'react-redux'
 
 import { JUMBLE_GAME_ID, type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
 import { actionType } from '@/constants/typography'
 import { useCatalogActions, useCatalogVersions } from '@/hooks/useCatalog'
 import { usePackSelection } from '@/hooks/usePackSelection'
+import { usePlayerData } from '@/hooks/usePlayerData'
+import { useProfilesActions } from '@/hooks/useProfiles'
 import { usePuzzleDefaults } from '@/hooks/usePuzzleDefaults'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { usePuzzleUnlocks } from '@/hooks/usePuzzleUnlocks'
+import { roundActions } from '@/redux/roundSlice'
+import type { RootState } from '@/redux/store'
 import { describeCryptogram } from '@/utils/cryptogram'
 import { describeJumble } from '@/utils/jumble'
 import { puzzleGameHref } from '@/utils/navigation'
+import { getSeatPlayer } from '@/utils/packTurns'
+import { MAX_PNP_PLAYERS } from '@/utils/pnpSession'
 import { type CryptogramOptions, type JumbleOptions, PUZZLE_GAME_SETUP, type WordSearchOptions } from '@/utils/puzzleOptions'
 import { describeWordSearch } from '@/utils/wordSearch'
 
@@ -24,6 +32,7 @@ import { CORNER_BAND_HEIGHT, LoadoutPressAway, LoadoutShell, useLoadoutPopoverHo
 import { PacksScreen, type PacksScreenHandle } from './PacksScreen'
 import { PuzzleSettingPicker } from './PillPicker'
 import { PuzzleGameArt } from './PuzzleArt'
+import { isSeatPickerOpen, SeatsRow } from './SeatsRow'
 
 const GUTTER = 16
 const GAP = 20
@@ -44,19 +53,59 @@ const isSettingOpen = (openId: string | null) => openId?.startsWith(SETTING_PICK
 // own taps (zIndex only orders one parent's children).
 const Group = ({ lifted, children }: { lifted: boolean; children: ReactNode }): JSX.Element => <View style={[styles.group, lifted && styles.lifted]}>{children}</View>
 
-const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks }: { game: PuzzleGameId; onOpenPacks: () => void; coveredPacks: ReturnType<typeof useSelectedPacks> }): JSX.Element => {
+const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game: PuzzleGameId; onOpenPacks: () => void; coveredPacks: ReturnType<typeof useSelectedPacks>; onReady: () => void }): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const host = useLoadoutPopoverHost()
+  const dispatch = useDispatch()
+  const store = useStore<RootState>()
+  const { selectPlayer } = useProfilesActions()
+  const { colorGuestSeats, forgetGuestSeat } = usePlayerData()
+  const session = useSelector((state: RootState) => state.round.pnp.session)
   const { options, setOption } = usePuzzleOptions(game)
   const { selectedPacks, manifest, totalUnlocked, totalAvailable, overallProgress } = coveredPacks
   const values = options as unknown as Record<string, string>
   const padding = { paddingTop: insets.top + CORNER_BAND_HEIGHT + GAP / 2, paddingBottom: insets.bottom + GAP / 2 }
 
+  const handleFocus = useCallback(
+    (seatId: string) => {
+      dispatch(roundActions.focusPnpSeat(seatId))
+      const player = getSeatPlayer(store.getState(), seatId)
+      if (player) selectPlayer(player.profileId, player.seatId)
+    },
+    [dispatch, selectPlayer, store]
+  )
+  const handlePick = useCallback(
+    (seatId: string, profile: Profile | null) => {
+      dispatch(roundActions.setPnpSeatProfile({ id: seatId, profile: profile ? { id: profile.id, name: profile.name } : null }))
+      if (session.focusedId === seatId) selectPlayer(profile?.id ?? null)
+    },
+    [dispatch, selectPlayer, session.focusedId]
+  )
+  const handleRemove = useCallback(
+    (seatId: string) => {
+      dispatch(roundActions.removePnpPlayer(seatId))
+      if (!store.getState().round.pnp.session.players.some((player) => player.id === seatId)) void forgetGuestSeat(seatId)
+    },
+    [dispatch, forgetGuestSeat, store]
+  )
+  const handleReorder = useCallback((seatIds: string[]) => dispatch(roundActions.reorderPnpPlayers(seatIds)), [dispatch])
+  const liftPlayers = isSeatPickerOpen(host.openId)
+
+  useEffect(() => {
+    colorGuestSeats()
+  }, [colorGuestSeats, session.players])
+
+  useEffect(() => {
+    const player = getSeatPlayer(store.getState(), session.focusedId)
+    if (player) selectPlayer(player.profileId, player.seatId)
+  }, [selectPlayer, session.focusedId, store])
+
   return (
     <FadingScrollView testID='loadout-page' style={styles.flex} fadeHeight={insets.top + CORNER_BAND_HEIGHT} contentContainerStyle={[styles.page, padding]} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
       <LoadoutPressAway style={styles.pressAway} />
-      <Group lifted={isPlayerPickerOpen(host.openId)}>
+      <Group lifted={liftPlayers || isPlayerPickerOpen(host.openId)}>
+        {session.players.length > 1 ? <SeatsRow players={session.players} focusedId={session.focusedId} standings={session.standings} showStandings={Object.values(session.standings).some((standing) => standing.played > 0)} onFocus={handleFocus} onPick={handlePick} onRemove={handleRemove} onReorder={handleReorder} /> : null}
         <PlayerRow />
       </Group>
       <PuzzleGameArt game={game} width={ART_WIDTH} height={ART_HEIGHT} />
@@ -73,7 +122,7 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks }: { game: PuzzleGa
         </View>
       </Group>
       <PacksCard packs={selectedPacks} total={manifest.length} progress={overallProgress} unlocked={totalUnlocked} available={totalAvailable} onPress={onOpenPacks} />
-      <Button mode='contained' icon='play' onPress={() => router.push(puzzleGameHref(game))} disabled={selectedPacks.length === 0} accessibilityHint='Starts a new puzzle' style={styles.ready} contentStyle={styles.readyContent} labelStyle={actionType}>
+      <Button mode='contained' icon='play' onPress={onReady} disabled={selectedPacks.length === 0} accessibilityHint='Starts a new puzzle' style={styles.ready} contentStyle={styles.readyContent} labelStyle={actionType}>
         Ready
       </Button>
     </FadingScrollView>
@@ -85,6 +134,9 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks }: { game: PuzzleGa
 // has none (Jay, 2026-11-19): the picture and the pills say which game it is.
 export const PuzzleLoadoutScreen = ({ game }: { game: PuzzleGameId }): JSX.Element => {
   const focused = useIsFocused()
+  const dispatch = useDispatch()
+  const theme = useTheme()
+  const session = useSelector((state: RootState) => state.round.pnp.session)
   const { selectedPackKeys, setSelectedPackKeys } = usePackSelection()
   const { mode, difficulty } = usePuzzleDefaults()
   const { packsVersion } = useCatalogVersions()
@@ -102,10 +154,19 @@ export const PuzzleLoadoutScreen = ({ game }: { game: PuzzleGameId }): JSX.Eleme
     if (!packsRef.current?.closeTopOverlay() && hasPacks) setPacksVisible(false)
     return true
   }, [packsVisible, hasPacks])
+  const handleAdd = useCallback(() => dispatch(roundActions.addPnpPlayer()), [dispatch])
+  const handleReady = useCallback(() => {
+    if (session.players.length > 1) {
+      dispatch(roundActions.startPuzzlePnpSession())
+      router.push(puzzleGameHref(game, 'pnp'))
+    } else {
+      router.push(puzzleGameHref(game))
+    }
+  }, [dispatch, game, session.players.length])
 
   return (
-    <LoadoutShell closeOverlay={closeOverlay} closeAllOverlays={closePacks} overlays={<PacksScreen ref={packsRef} visible={packsVisible} onDismiss={closePacks} selectedKeys={selectedPackKeys} onChangeSelectedKeys={setSelectedPackKeys} packsVersion={packsVersion} onPacksChanged={refreshCustomPacks} mode={mode} difficulty={difficulty} />}>
-      <PuzzleLoadoutPage game={game} onOpenPacks={openPacks} coveredPacks={packs} />
+    <LoadoutShell closeOverlay={closeOverlay} closeAllOverlays={closePacks} centerAction={<IconButton icon='account-plus' iconColor={theme.colors.onSurface} size={24} onPress={handleAdd} disabled={session.players.length >= MAX_PNP_PLAYERS} hitSlop={4} accessibilityLabel='Add player' />} overlays={<PacksScreen ref={packsRef} visible={packsVisible} onDismiss={closePacks} selectedKeys={selectedPackKeys} onChangeSelectedKeys={setSelectedPackKeys} packsVersion={packsVersion} onPacksChanged={refreshCustomPacks} mode={mode} difficulty={difficulty} />}>
+      <PuzzleLoadoutPage game={game} onOpenPacks={openPacks} coveredPacks={packs} onReady={handleReady} />
     </LoadoutShell>
   )
 }

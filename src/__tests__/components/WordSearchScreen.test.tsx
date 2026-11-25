@@ -31,11 +31,11 @@ jest.mock('@/components/WordSearchGrid', () => ({
   }
 }))
 
-const renderScreen = () =>
+const renderScreen = (props: { multiplayer?: { onComplete: (result: { won: boolean; score?: number; elapsedMs?: number; message: string }) => void } } = {}) =>
   render(
     <Providers>
       <Portal.Host>
-        <WordSearchScreen />
+        <WordSearchScreen {...props} />
       </Portal.Host>
     </Providers>
   )
@@ -152,5 +152,17 @@ describe('WordSearchScreen', () => {
     await fireEvent.press(getByText('Choose Packs'))
 
     expect(safeBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts down a timed Pass & Play turn and reports the score', async () => {
+    const onComplete = jest.fn()
+    store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'wordsearch', key: 'timer', value: '30' }))
+    jest.useFakeTimers()
+    const screen = await renderScreen({ multiplayer: { onComplete } })
+
+    expect(screen.getByTestId('word-search-timer')).toHaveTextContent('30s')
+    await act(async () => jest.advanceTimersByTime(30000))
+
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ won: false, score: 0, message: expect.stringContaining("Time's up") }))
   })
 })

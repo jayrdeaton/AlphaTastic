@@ -23,11 +23,11 @@ jest.mock('@/utils/cryptogram', () => ({ ...jest.requireActual('@/utils/cryptogr
 // RED FOX in code, with R given.
 const BOARD: CryptogramBoard = { id: 'p1', answer: 'Red Fox', hint: 'An animal', difficultyTier: 'medium', packKey: 'test', packLabel: 'Test Pack', words: ['RED', 'FOX'], cipherWords: ['KLM', 'NPQ'], plainByCipher: { K: 'R', L: 'E', M: 'D', N: 'F', P: 'O', Q: 'X' }, cipherLetters: ['K', 'L', 'M', 'N', 'P', 'Q'], given: ['K'] }
 
-const renderScreen = () =>
+const renderScreen = (props: { multiplayer?: { onComplete: (result: { won: boolean; elapsedMs?: number; message: string }) => void } } = {}) =>
   render(
     <Providers>
       <Portal.Host>
-        <CryptogramScreen />
+        <CryptogramScreen {...props} />
       </Portal.Host>
     </Providers>
   )
@@ -127,5 +127,15 @@ describe('CryptogramScreen', () => {
     const screen = await renderScreen()
 
     expect(screen.getByText('None of your selected packs has enough longer answers for a code.')).toBeTruthy()
+  })
+
+  it('reports a solved Pass & Play cryptogram without opening solo Next Puzzle', async () => {
+    const onComplete = jest.fn()
+    const screen = await renderScreen({ multiplayer: { onComplete } })
+
+    await fireEvent.press(screen.getByText('Reveal Letter'))
+    await typeLetters(screen, 'DFOX')
+
+    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ won: true, message: expect.stringContaining('Red Fox, cracked') }))
   })
 })

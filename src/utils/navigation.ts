@@ -20,6 +20,9 @@ export const loadoutHref = (game: GameId = HANGMAN_GAME_ID) => ({ pathname: '/lo
 // see utils/packTurns.ts).
 export const gameHref = (mode: PlayMode, door: PlayMode = mode) => ({ pathname: '/play/[game]' as const, params: door === mode ? { game: HANGMAN_GAME_ID, mode } : { game: HANGMAN_GAME_ID, mode, door } })
 
-export const puzzleGameHref = (game: PuzzleGameId) => ({ pathname: '/play/[game]' as const, params: { game } })
+export const puzzleGameHref = (game: PuzzleGameId, mode?: PlayMode) => ({
+  pathname: '/play/[game]' as const,
+  params: mode ? { game, mode } : { game }
+})
 
 export const parsePlayMode = (value: string | string[] | undefined): PlayMode => (value === 'pnp' ? 'pnp' : 'solo')

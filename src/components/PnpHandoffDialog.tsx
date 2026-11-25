@@ -20,6 +20,7 @@ export type PnpHandoffDialogProps = {
   guesserProfile?: Profile | null
   writerName: string
   onReady: () => void
+  messageOverride?: string
 }
 
 // The size of hud's DialogHeader icon, full and compact, which the guesser's chip stands in for.
@@ -76,9 +77,9 @@ const ProfileHandoffCard = ({ visible, title, message, profile, onReady }: Profi
 // Cancel: the round is already set up, so the only way forward is Ready. The card has no backdrop
 // dismissal either, so a stray touch during the physical hand-off can't end it early or reach the
 // keyboard underneath (Game is also locked until Ready, see its `locked` prop).
-export const PnpHandoffDialog = ({ visible, guesserName, guesserProfile, writerName, onReady }: PnpHandoffDialogProps): JSX.Element | null => {
+export const PnpHandoffDialog = ({ visible, guesserName, guesserProfile, writerName, onReady, messageOverride }: PnpHandoffDialogProps): JSX.Element | null => {
   const title = `${guesserName}'s Turn`
-  const message = `${writerName}'s word is set.`
+  const message = messageOverride ?? `${writerName}'s word is set.`
   // In a shade of the guesser's color that reads on the card (ReadableAccent).
   return <ReadableAccent>{guesserProfile ? <ProfileHandoffCard visible={visible} title={title} message={message} profile={guesserProfile} onReady={onReady} /> : <ConfirmDialog visible={visible} icon='account-arrow-right' title={title} message={message} confirmLabel='Ready' onConfirm={onReady} />}</ReadableAccent>
 }
