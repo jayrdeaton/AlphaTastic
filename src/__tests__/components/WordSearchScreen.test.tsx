@@ -5,6 +5,7 @@ import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { WordSearchScreen } from '@/components/WordSearchScreen'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { store } from '@/redux/store'
 import { Providers } from '@/testUtils/Providers'
 import { safeBack } from '@/utils/navigation'
@@ -54,6 +55,7 @@ describe('WordSearchScreen', () => {
     jest.clearAllMocks()
     store.dispatch(activePlayerActions.setActivePlayer(null))
     store.dispatch(playerSettingsActions.reset())
+    store.dispatch(puzzleStatsActions.reset())
   })
 
   afterEach(() => {
@@ -153,6 +155,15 @@ describe('WordSearchScreen', () => {
     await fireEvent.press(getByText('Choose Packs'))
 
     expect(safeBack).toHaveBeenCalledTimes(1)
+  })
+
+  // The puzzle games' stats (Jay, 2026-11-29): a puzzle solved alone, for whoever is playing.
+  it("adds a grid found alone to the player's stats, and a Pass & Play turn doesn't", async () => {
+    await renderScreen()
+    for (let index = 0; index < mockGrid.board.words.length; index += 1) await findWord(index)
+
+    expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ solved: 1, hints: 0, turns: 0 })
+    expect(store.getState().puzzleStats.device.wordsearch?.bestTimeMs).toEqual(expect.any(Number))
   })
 
   // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per word found.

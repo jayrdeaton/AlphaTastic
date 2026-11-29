@@ -13,6 +13,7 @@ import activePlayer from './activePlayerSlice'
 import { guide } from './guideSlice'
 import playerSettings from './playerSettingsSlice'
 import playerTheme from './playerThemeSlice'
+import puzzleStats from './puzzleStatsSlice'
 import { guestSeatsPruned, isRootRehydrate, pruneLeftGuestSeats, sanitizeProfiles } from './rehydrate'
 import round from './roundSlice'
 
@@ -42,6 +43,8 @@ const packReducers = {
   guide: guide.reducer,
   playerSettings: withPruning('playerSettings', playerSettings),
   playerTheme: withPruning('playerTheme', playerTheme),
+  // The puzzle games' stats, per player (puzzleStatsSlice.ts).
+  puzzleStats,
   round: persistReducer(roundPersistConfig, round)
 }
 

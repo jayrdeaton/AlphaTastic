@@ -5,6 +5,7 @@ import { JumbleScreen } from '@/components/JumbleScreen'
 import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { store } from '@/redux/store'
 import { Providers } from '@/testUtils/Providers'
 import { drawJumbleRound, type JumblePuzzle, type JumbleRound } from '@/utils/jumble'
@@ -47,6 +48,7 @@ describe('JumbleScreen', () => {
     jest.mocked(drawJumbleRound).mockReturnValue(ROUND)
     store.dispatch(activePlayerActions.setActivePlayer(null))
     store.dispatch(playerSettingsActions.reset())
+    store.dispatch(puzzleStatsActions.reset())
   })
   afterEach(() => jest.useRealTimers())
 
@@ -141,6 +143,28 @@ describe('JumbleScreen', () => {
     const screen = await renderScreen()
 
     expect(screen.getByText('None of your selected packs has enough answers of the right length.')).toBeTruthy()
+  })
+
+  // The puzzle games' stats (Jay, 2026-11-29): a round solved alone, with the hints it took.
+  it("adds a round unscrambled alone to the player's stats, with its hints", async () => {
+    jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX')] })
+    const screen = await renderScreen()
+
+    await fireEvent.press(screen.getByText('Reveal Letter'))
+    await pressTiles(screen, [1, 2, 3, 4, 5])
+
+    expect(store.getState().puzzleStats.device.jumble).toMatchObject({ solved: 1, hints: 1 })
+  })
+
+  // A hint that places the last letter solves the round in the same press (caught in the web preview:
+  // 57 on the solved card, 56 in Stats).
+  it('counts the hint that finishes the round', async () => {
+    jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX')] })
+    const screen = await renderScreen()
+
+    for (let press = 0; press < 6; press += 1) await fireEvent.press(screen.getByText('Reveal Letter'))
+
+    expect(store.getState().puzzleStats.device.jumble).toMatchObject({ solved: 1, hints: 6 })
   })
 
   // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per answer.

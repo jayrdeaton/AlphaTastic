@@ -5,6 +5,7 @@ import { CryptogramScreen } from '@/components/CryptogramScreen'
 import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { store } from '@/redux/store'
 import { Providers } from '@/testUtils/Providers'
 import { type CryptogramBoard, drawCryptogram } from '@/utils/cryptogram'
@@ -43,6 +44,7 @@ describe('CryptogramScreen', () => {
     jest.mocked(drawCryptogram).mockReturnValue(BOARD)
     store.dispatch(activePlayerActions.setActivePlayer(null))
     store.dispatch(playerSettingsActions.reset())
+    store.dispatch(puzzleStatsActions.reset())
   })
   afterEach(() => jest.useRealTimers())
 
@@ -128,6 +130,23 @@ describe('CryptogramScreen', () => {
     const screen = await renderScreen()
 
     expect(screen.getByText('None of your selected packs has enough longer answers for a code.')).toBeTruthy()
+  })
+
+  // The puzzle games' stats (Jay, 2026-11-29): a code cracked alone, for whoever is playing.
+  it("adds a code cracked alone to the player's stats", async () => {
+    const screen = await renderScreen()
+
+    await typeLetters(screen, 'EDFOX')
+
+    expect(store.getState().puzzleStats.device.cryptogram).toMatchObject({ solved: 1, hints: 0 })
+  })
+
+  it('counts the hint that cracks the code', async () => {
+    const screen = await renderScreen()
+
+    for (let press = 0; press < 5; press += 1) await fireEvent.press(screen.getByText('Reveal Letter'))
+
+    expect(store.getState().puzzleStats.device.cryptogram).toMatchObject({ solved: 1, hints: 5 })
   })
 
   // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per code word cracked.

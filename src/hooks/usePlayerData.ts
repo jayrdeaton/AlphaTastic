@@ -4,6 +4,7 @@ import { useDispatch, useStore } from 'react-redux'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { playerThemeActions } from '@/redux/playerThemeSlice'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { roundActions } from '@/redux/roundSlice'
 import type { RootState } from '@/redux/store'
 import { pickGuestSeatColors } from '@/utils/guestSeats'
@@ -36,9 +37,10 @@ export type PlayerData = {
   clearLeftGuestSeats: () => Promise<void>
 }
 
-// The one place that knows everything Hangman files under a player's key (see utils/players.ts), so a
-// reset, a delete or a seat leaving can't leave a piece of it behind. Resetting everyone is
-// useGameStats' resetAll.
+// The one place that knows everything the app files under a player's key (see utils/players.ts), so a
+// reset, a delete or a seat leaving can't leave a piece of it behind: Hangman's stats and unlocked
+// puzzles, and the puzzle games' stats. Resetting everyone is the Stats screen's (HangmanStats.tsx's
+// statsReset).
 export const usePlayerData = (): PlayerData => {
   const dispatch = useDispatch()
   const store = useStore<RootState>()
@@ -54,6 +56,7 @@ export const usePlayerData = (): PlayerData => {
     }
     const resetPlayer = async (profileId: string) => {
       removePlayerStats(profileId)
+      dispatch(puzzleStatsActions.removeProfile(profileId))
       await clearPuzzleUnlocks(playerKeyFor(profileId))
       refreshUnlocks()
     }

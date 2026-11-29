@@ -12,6 +12,7 @@ import { useGameHaptics } from '@/hooks/useGameHaptics'
 import { usePackSelection } from '@/hooks/usePackSelection'
 import { usePhysicalKeys } from '@/hooks/usePhysicalKeys'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
+import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { clearJumbleSlot, clearJumbleSlots, drawJumbleRound, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, type JumbleRound, type JumbleSlots, placeJumbleTile, revealJumbleLetter } from '@/utils/jumble'
 import { turnDurationMs } from '@/utils/puzzleOptions'
@@ -177,10 +178,14 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
   const { options } = usePuzzleOptions(JUMBLE_GAME_ID)
   const { correctGuess, win } = useGameHaptics()
   const { playCorrect, playWin } = useSoundEffects()
+  const recordSolve = useRecordPuzzleSolve(JUMBLE_GAME_ID)
   const draw = useCallback((): Game => ({ round: drawJumbleRound(selectedPackKeys, options), startedAt: Date.now() }), [selectedPackKeys, options])
   const [game, setGame] = useState(draw)
   const [index, setIndex] = useState(0)
   const [hints, setHints] = useState(0)
+  // The same count, current the moment a hint is taken: a hint that places the last letter solves the
+  // puzzle in the same press, before the state above has caught up, and the stats must count it.
+  const hintsRef = useRef(0)
   // Hangman's Hint pill: the pack, then each answer's clue, once pressed (it stays open for the round).
   const [clueShown, setClueShown] = useState(false)
   const [advancing, setAdvancing] = useState(false)
@@ -204,6 +209,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     setGame(draw())
     setIndex(0)
     setHints(0)
+    hintsRef.current = 0
     setClueShown(false)
     setAdvancing(false)
     setElapsedMs(null)
@@ -232,17 +238,23 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
       endTurn(total, `unscrambled all ${total} with ${formatClock(remainingRef.current)} to spare`)
       return
     }
-    setElapsedMs(Date.now() - startedAt)
-  }, [index, total, startedAt, correctGuess, playCorrect, turn, endTurn, win, playWin])
+    const elapsed = Date.now() - startedAt
+    recordSolve(elapsed, hintsRef.current)
+    setElapsedMs(elapsed)
+  }, [index, total, startedAt, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve])
   // Time's up: the answer on the board, unless it was just unscrambled, is shown with the score.
   const handleTimeUp = useCallback(() => {
     const unfinished = !advancing ? round?.puzzles[index] : undefined
     endTurn(solvedCount, `unscrambled ${solvedCount} of ${total}`, unfinished ? `The last one was ${unfinished.answer}.` : undefined)
   }, [advancing, round, index, solvedCount, total, endTurn])
-  const handleHint = useCallback(() => setHints((count) => count + 1), [])
+  const handleHint = useCallback(() => {
+    hintsRef.current += 1
+    setHints((count) => count + 1)
+  }, [])
   // Opening the clue is a hint too, as Hangman's is.
   const showClue = useCallback(() => {
     setClueShown(true)
+    hintsRef.current += 1
     setHints((count) => count + 1)
   }, [])
   const message = useMemo(() => {

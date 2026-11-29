@@ -7,6 +7,7 @@ import { WORD_SEARCH_GAME_ID } from '@/constants/games'
 import { useGameHaptics } from '@/hooks/useGameHaptics'
 import { usePackSelection } from '@/hooks/usePackSelection'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
+import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 import { drawWordSearch, findSelectedWord, type GridCell, type WordSearchBoard } from '@/utils/wordSearch'
@@ -37,6 +38,7 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const { options } = usePuzzleOptions(WORD_SEARCH_GAME_ID)
   const { correctGuess, win } = useGameHaptics()
   const { playCorrect, playWin } = useSoundEffects()
+  const recordSolve = useRecordPuzzleSolve(WORD_SEARCH_GAME_ID)
 
   const draw = useCallback((): Puzzle => ({ board: drawWordSearch(selectedPackKeys, options), startedAt: Date.now() }), [selectedPackKeys, options])
   const [puzzle, setPuzzle] = useState(draw)
@@ -88,9 +90,11 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
         endTurn(next.length, `found all ${next.length} words with ${formatClock(remainingRef.current)} to spare`)
         return
       }
-      setElapsedMs(Date.now() - startedAt)
+      const elapsed = Date.now() - startedAt
+      recordSolve(elapsed, 0)
+      setElapsedMs(elapsed)
     },
-    [board, found, startedAt, correctGuess, playCorrect, turn, endTurn, win, playWin]
+    [board, found, startedAt, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve]
   )
 
   const handleLayout = useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => setMeasured({ width: layout.width, height: layout.height }), [])

@@ -65,7 +65,8 @@ export const pack: PackDefinition = {
   useStatsPlayer,
   AchievementList: HangmanAchievementList,
   resetStats: statsReset,
-  statsGameTitles: false,
+  // Each game's name over its sections on All Games (the shell's default), now that every game has
+  // stats: Hangman's and the puzzle games' sections are both SOLO and PASS & PLAY.
   edgeGuard: false,
   guide: packGuide,
   otaVersion: release.otaVersion

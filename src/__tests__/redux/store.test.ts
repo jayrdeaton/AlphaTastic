@@ -98,6 +98,13 @@ describe('store', () => {
   })
 
   // Like the puzzle games' boards, their Pass & Play points aren't saved: a relaunch starts them over.
+  // Saved in the root blob with every other per-player slice: How to Play's seen version and the
+  // puzzle games' stats.
+  it("saves How to Play's seen version and the puzzle games' stats", () => {
+    expect(persistConfig('root').blacklist).not.toContain('guide')
+    expect(persistConfig('root').blacklist).not.toContain('puzzleStats')
+  })
+
   it("leaves the puzzle games' Pass & Play points out of the saved round", () => {
     expect(persistConfig('round').blacklist).toEqual(['puzzleSessions'])
   })

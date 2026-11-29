@@ -11,6 +11,7 @@ import { useGameHaptics } from '@/hooks/useGameHaptics'
 import { usePackSelection } from '@/hooks/usePackSelection'
 import { usePhysicalKeys } from '@/hooks/usePhysicalKeys'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
+import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { assignGuess, type CryptogramBoard, type CryptogramGuesses, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
 import { turnDurationMs } from '@/utils/puzzleOptions'
@@ -177,9 +178,13 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const { options } = usePuzzleOptions(CRYPTOGRAM_GAME_ID)
   const { win } = useGameHaptics()
   const { playWin } = useSoundEffects()
+  const recordSolve = useRecordPuzzleSolve(CRYPTOGRAM_GAME_ID)
   const draw = useCallback((): Game => ({ board: drawCryptogram(selectedPackKeys, options), startedAt: Date.now() }), [selectedPackKeys, options])
   const [game, setGame] = useState(draw)
   const [hints, setHints] = useState(0)
+  // The same count, current the moment a hint is taken: a hint that places the last letter solves the
+  // puzzle in the same press, before the state above has caught up, and the stats must count it.
+  const hintsRef = useRef(0)
   // Hangman's Hint pill: the pack, then the clue, once pressed.
   const [clueShown, setClueShown] = useState(false)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
@@ -195,6 +200,7 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const newPuzzle = useCallback(() => {
     setGame(draw())
     setHints(0)
+    hintsRef.current = 0
     setClueShown(false)
     setElapsedMs(null)
   }, [draw])
@@ -213,18 +219,24 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
       endTurn(crackable.length, `cracked the whole code with ${formatClock(remainingRef.current)} to spare`)
       return
     }
-    setElapsedMs(Date.now() - startedAt)
-  }, [startedAt, turn, endTurn, crackable, win, playWin])
+    const elapsed = Date.now() - startedAt
+    recordSolve(elapsed, hintsRef.current)
+    setElapsedMs(elapsed)
+  }, [startedAt, turn, endTurn, crackable, win, playWin, recordSolve])
   // Time's up: the words written out right so far score, and the answer is shown.
   const handleTimeUp = useCallback(() => {
     if (!board) return
     const cracked = crackedWords(board, guessesRef.current, crackable)
     endTurn(cracked, `cracked ${cracked} of ${crackable.length} ${crackable.length === 1 ? 'word' : 'words'}`, `It was ${board.answer}.`)
   }, [board, crackable, endTurn])
-  const handleHint = useCallback(() => setHints((count) => count + 1), [])
+  const handleHint = useCallback(() => {
+    hintsRef.current += 1
+    setHints((count) => count + 1)
+  }, [])
   // Opening the clue is a hint too, as Hangman's is.
   const showClue = useCallback(() => {
     setClueShown(true)
+    hintsRef.current += 1
     setHints((count) => count + 1)
   }, [])
 

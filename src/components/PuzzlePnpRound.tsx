@@ -5,6 +5,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux'
 import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID, type PuzzleGameId } from '@/constants/games'
 import { useProfilesActions } from '@/hooks/useProfiles'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { roundActions } from '@/redux/roundSlice'
 import type { RootState } from '@/redux/store'
 import { safeBack } from '@/utils/navigation'
@@ -92,10 +93,12 @@ export const PuzzlePnpRound = ({ game, Screen }: { game: PuzzleGameId; Screen: C
       if (endedTurnRef.current === turnCount) return
       endedTurnRef.current = turnCount
       dispatch(roundActions.recordPuzzleTurn({ game, seatId, points: result.points }))
+      // The seat's player's stats too: its profile's while on the roster, else a guest's (the device's).
+      dispatch(puzzleStatsActions.recordTurn({ game, profileId: getSeatPlayer(store.getState(), seatId)?.profileId ?? null, points: result.points }))
       setLastTurn({ seatId, ...result })
       setPhase('ending')
     },
-    [dispatch, game, seatId, turnCount]
+    [dispatch, store, game, seatId, turnCount]
   )
   const turn = useMemo(() => ({ onEnd: handleEnd }), [handleEnd])
 

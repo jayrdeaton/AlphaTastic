@@ -8,6 +8,7 @@ import { PuzzlePnpRound, type PuzzleTurnProps } from '@/components/PuzzlePnpRoun
 import { JUMBLE_GAME_ID, WORD_SEARCH_GAME_ID } from '@/constants/games'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { roundActions } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
 import { Providers } from '@/testUtils/Providers'
@@ -39,6 +40,7 @@ describe('PuzzlePnpRound', () => {
     store.dispatch(activePlayerActions.setActivePlayer(null))
     store.dispatch(playerSettingsActions.reset())
     store.dispatch(profilesActions.setAll([]))
+    store.dispatch(puzzleStatsActions.reset())
     store.dispatch(roundActions.addPnpPlayer())
   })
   afterEach(() => jest.useRealTimers())
@@ -62,6 +64,8 @@ describe('PuzzlePnpRound', () => {
     await fireEvent.press(screen.getByTestId('fake-board'))
     await fireEvent.press(screen.getByTestId('fake-board'))
     expect(store.getState().round.puzzleSessions[WORD_SEARCH_GAME_ID]).toEqual({ standings: { p1: { played: 1, points: 3 } }, lastTurnId: 'p1' })
+    // The turn counts in the stats once too: a guest's, on the device's record.
+    expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ turns: 1, points: 3, bestTurn: 3, solved: 0 })
     // The board stays up a moment as it ended, then the card for the next turn.
     expect(screen.queryByText("Player 2's Turn")).toBeNull()
     await act(async () => jest.advanceTimersByTime(1200))

@@ -12,6 +12,7 @@ import { ACHIEVEMENT_CATALOG, VISIBLE_MODE_COUNT } from '@/constants/achievement
 import { type CatalogActions, CatalogProvider, useCatalogActions } from '@/hooks/useCatalog'
 import { GameStatsProvider } from '@/hooks/useGameStats'
 import { achievementsActions } from '@/redux/achievementsSlice'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { store } from '@/redux/store'
 import type { StatsState, UnlockedAchievementsState } from '@/types/stats'
 import { loadCustomPacksCache, saveCustomPack } from '@/utils/customPacks'
@@ -217,6 +218,7 @@ describe('HangmanStats', () => {
     const [pack] = MANIFEST
     seedStats({ solo: { played: 2, wins: 2, losses: 0, draws: 0 } }, { first_ever_win: Date.now() })
     storeUnlocks({ [pack.key]: ['one', 'two'] })
+    store.dispatch(puzzleStatsActions.recordSolve({ game: 'jumble', profileId: null, timeMs: 60_000, hints: 1 }))
     const screen = await renderScreen()
     await waitFor(() => expect(rowValue(screen, 'Puzzles Unlocked')).toBe(`2 / ${n(TOTAL)}`))
 
@@ -232,6 +234,8 @@ describe('HangmanStats', () => {
     // Only after the unlocks are cleared, or the re-read would find them still there.
     expect(mockClearAllPuzzleUnlocks.mock.invocationCallOrder[0]).toBeLessThan(mockGetDeviceUnlockMap.mock.invocationCallOrder[1])
     expect(store.getState().achievements).toEqual({ stats: createDefaultStats(), unlocked: {} })
+    // The puzzle games' stats too: Reset All Stats is every game's.
+    expect(store.getState().puzzleStats).toEqual({ device: {}, profiles: {} })
     expect(rowValue(screen, 'Won')).toBe('0')
   })
 
@@ -278,6 +282,9 @@ describe('HangmanStats', () => {
 
     it("resets only the profile shown: their stats, achievements and unlocked puzzles, keeping the totals under Everyone and everyone else's", async () => {
       seedStats({ solo: record(10, 8), profiles: { [PROFILE]: { ...createDefaultProfileStats(), solo: record(4, 1) }, [BOB.id]: { ...createDefaultProfileStats(), solo: record(2, 2) } } }, { first_game_played: 1, [`${PROFILE}:first_game_played`]: 2, [`${BOB.id}:first_game_played`]: 3 })
+      store.dispatch(puzzleStatsActions.reset())
+      store.dispatch(puzzleStatsActions.recordTurn({ game: 'wordsearch', profileId: PROFILE, points: 5 }))
+      store.dispatch(puzzleStatsActions.recordTurn({ game: 'wordsearch', profileId: BOB.id, points: 2 }))
       const screen = await renderScreen({ profileId: PROFILE })
 
       await fireEvent.press(screen.getByTestId('reset'))
@@ -292,6 +299,10 @@ describe('HangmanStats', () => {
       // removes her, so their seeded wins earn their badges too).
       expect(Object.keys(unlocked).filter((id) => id.startsWith(`${PROFILE}:`))).toEqual([])
       expect(unlocked).toMatchObject({ first_game_played: 1, [`${BOB.id}:first_game_played`]: 3 })
+      // Their puzzle games' stats too, Everyone's totals and Bob's kept.
+      expect(store.getState().puzzleStats.profiles[PROFILE]).toBeUndefined()
+      expect(store.getState().puzzleStats.profiles[BOB.id]?.wordsearch?.points).toBe(2)
+      expect(store.getState().puzzleStats.device.wordsearch?.points).toBe(7)
       expect(rowValue(screen, 'Played')).toBe('0')
     })
   })

@@ -2,13 +2,14 @@ import { getAchievementCatalogRows } from '@tastic/achievements'
 import { AchievementCatalogSection, ActivityStatSection, StatRow, StatSection } from '@tastic/hud/chrome'
 import type { PackStatsReset } from '@tastic/shell'
 import { JSX, useCallback, useMemo } from 'react'
-import { useSelector } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 
 import { ACHIEVEMENT_CATALOG, VISIBLE_MODE_COUNT } from '@/constants/achievements'
 import { useCatalogActions, useCatalogVersions } from '@/hooks/useCatalog'
 import { useGameStats } from '@/hooks/useGameStats'
 import { usePlayerData } from '@/hooks/usePlayerData'
 import { usePlayerPuzzleUnlocks } from '@/hooks/usePuzzleUnlocks'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import type { RootState } from '@/redux/store'
 import { commaString } from '@/utils/commaString'
 import { playerKeyFor } from '@/utils/players'
@@ -87,19 +88,24 @@ export const HangmanAchievementList = ({ profileId }: StatsViewProps): JSX.Eleme
   return <AchievementCatalogSection rows={rows} />
 }
 
-// The stats screen's Reset follows its player picker: one profile's own record and unlocked puzzles
-// (the totals under Everyone keep the rounds they played), or everything.
+// The stats screen's Reset follows its player picker, whatever game it shows: one profile's own record
+// in every game and their unlocked puzzles (the totals under Everyone keep the rounds they played), or
+// everything, the puzzle games' stats included.
 export const statsReset: PackStatsReset = {
   useReset: () => {
+    const dispatch = useDispatch()
     const { resetAll } = useGameStats()
     const { resetPlayer } = usePlayerData()
     const { refreshUnlocks } = useCatalogActions()
     return useCallback(
       (profileId: string | null) => {
         if (profileId) void resetPlayer(profileId)
-        else void resetAll().then(refreshUnlocks)
+        else {
+          dispatch(puzzleStatsActions.reset())
+          void resetAll().then(refreshUnlocks)
+        }
       },
-      [resetAll, resetPlayer, refreshUnlocks]
+      [dispatch, resetAll, resetPlayer, refreshUnlocks]
     )
   },
   labels: (name) => (name ? { label: `Reset ${name}'s Stats`, title: `Reset ${name}?`, body: `This permanently erases ${name}'s stats, achievements and unlocked puzzles. The totals under Everyone stay. This cannot be undone.` } : { label: 'Reset All Stats', title: 'Reset Everything?', body: 'This permanently erases every stat, achievement and unlocked puzzle. This cannot be undone.' })
