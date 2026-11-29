@@ -151,7 +151,8 @@ describe('sanitizeRoundState', () => {
     solo: { [GUEST_PLAYER_KEY]: guestSlot(), [OTHER]: otherSlot() },
     pnp: { id: 9, puzzle: { phrase: 'CAT', modeId: 'classic', sourceMode: 'custom' }, guessedLetters: ['C'], hintRevealed: false, phase: 'playing', session: session() },
     activeMode: 'pnp',
-    activeDoor: 'pnp'
+    activeDoor: 'pnp',
+    puzzleSessions: {}
   })
 
   // A stored blob with the guest's slot replaced, the rest left valid, and what it sanitizes to when

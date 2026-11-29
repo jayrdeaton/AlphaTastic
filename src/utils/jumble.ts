@@ -1,7 +1,7 @@
 import type { Puzzle } from '@/types/puzzle'
 import { spellsBlockedWord } from '@/utils/blockedWords'
 import type { PuzzleDifficultyTier, PuzzleManifestItem } from '@/utils/puzzleCatalog'
-import type { JumbleOptions, PuzzleLength } from '@/utils/puzzleOptions'
+import type { JumbleOptions, PuzzleLength, PuzzleShape } from '@/utils/puzzleOptions'
 import { buildHint } from '@/utils/puzzlePicker'
 
 import { answerWords, drawFromPacks } from './packDraw'
@@ -25,9 +25,9 @@ const JUMBLE_LENGTHS: Record<PuzzleLength, JumbleLengthRules> = {
   long: { maxWords: 3, minLetters: 7, maxLetters: 16, maxWordLetters: 10 }
 }
 
-export const jumbleRulesFor = (options: JumbleOptions): JumbleRules => ({ ...JUMBLE_LENGTHS[options.length], answers: Number(options.answers) })
+export const jumbleRulesFor = (options: PuzzleShape<JumbleOptions>): JumbleRules => ({ ...JUMBLE_LENGTHS[options.length], answers: Number(options.answers) })
 
-export const describeJumble = (options: JumbleOptions): string => {
+export const describeJumble = (options: PuzzleShape<JumbleOptions>): string => {
   const { maxWords, maxLetters } = JUMBLE_LENGTHS[options.length]
   return `${options.answers} answers, ${maxWords === 1 ? `one word of up to ${maxLetters} letters` : `up to ${maxWords} words and ${maxLetters} letters`}`
 }
@@ -66,7 +66,7 @@ export const buildJumbleRound = (pack: Pick<PuzzleManifestItem, 'key' | 'label' 
   return chosen.length === rules.answers ? { packKey: pack.key, packLabel: pack.label, puzzles: chosen } : null
 }
 
-export const drawJumbleRound = (packKeys: readonly string[], options: JumbleOptions, rng: Rng = Math.random): JumbleRound | null => {
+export const drawJumbleRound = (packKeys: readonly string[], options: PuzzleShape<JumbleOptions>, rng: Rng = Math.random): JumbleRound | null => {
   const rules = jumbleRulesFor(options)
   return drawFromPacks(packKeys, rules.answers, (pack, puzzles) => buildJumbleRound(pack, puzzles, rules, rng), rng)
 }

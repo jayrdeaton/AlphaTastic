@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { Portal } from 'react-native-paper'
 
+import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { WordSearchScreen } from '@/components/WordSearchScreen'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
@@ -31,7 +32,7 @@ jest.mock('@/components/WordSearchGrid', () => ({
   }
 }))
 
-const renderScreen = (props: { multiplayer?: { onComplete: (result: { won: boolean; score?: number; elapsedMs?: number; message: string }) => void } } = {}) =>
+const renderScreen = (props: { turn?: PuzzleTurnProps } = {}) =>
   render(
     <Providers>
       <Portal.Host>
@@ -154,15 +155,44 @@ describe('WordSearchScreen', () => {
     expect(safeBack).toHaveBeenCalledTimes(1)
   })
 
-  it('counts down a timed Pass & Play turn and reports the score', async () => {
-    const onComplete = jest.fn()
-    store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'wordsearch', key: 'timer', value: '30' }))
-    jest.useFakeTimers()
-    const screen = await renderScreen({ multiplayer: { onComplete } })
+  // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per word found.
+  describe('a Pass & Play turn', () => {
+    it('scores the words found when time runs out, once, and stops the grid', async () => {
+      const onEnd = jest.fn()
+      store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'wordsearch', key: 'timer', value: '30' }))
+      jest.useFakeTimers()
+      const screen = await renderScreen({ turn: { onEnd } })
+      expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('0:30')
 
-    expect(screen.getByTestId('word-search-timer')).toHaveTextContent('30s')
-    await act(async () => jest.advanceTimersByTime(30000))
+      await findWord(0)
+      await act(async () => jest.advanceTimersByTime(30_000))
+      await act(async () => jest.advanceTimersByTime(30_000))
 
-    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ won: false, score: 0, message: expect.stringContaining("Time's up") }))
+      expect(onEnd).toHaveBeenCalledTimes(1)
+      expect(onEnd).toHaveBeenCalledWith({ points: 1, summary: `found 1 of ${mockGrid.board.words.length} words` })
+      expect(mockGrid.disabled).toBe(true)
+    })
+
+    it('ends early once every word is found, without the solo card', async () => {
+      const onEnd = jest.fn()
+      const screen = await renderScreen({ turn: { onEnd } })
+
+      for (let index = 0; index < mockGrid.board.words.length; index += 1) await findWord(index)
+
+      expect(onEnd).toHaveBeenCalledTimes(1)
+      expect(onEnd).toHaveBeenCalledWith({ points: mockGrid.board.words.length, summary: expect.stringMatching(/^found all \d+ words with \d:\d\d to spare$/) })
+      expect(screen.queryByText('Puzzle Solved!')).toBeNull()
+    })
+
+    it("doesn't lose time while the Settings sheet is open", async () => {
+      const onEnd = jest.fn()
+      jest.useFakeTimers()
+      const screen = await renderScreen({ turn: { onEnd } })
+
+      await fireEvent.press(screen.getByLabelText('Settings'))
+      await act(async () => jest.advanceTimersByTime(60_000))
+      expect(onEnd).not.toHaveBeenCalled()
+      expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('0:45')
+    })
   })
 })

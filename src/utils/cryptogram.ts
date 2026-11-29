@@ -1,7 +1,7 @@
 import type { Puzzle } from '@/types/puzzle'
 import { spellsBlockedWord } from '@/utils/blockedWords'
 import type { PuzzleDifficultyTier, PuzzleManifestItem } from '@/utils/puzzleCatalog'
-import type { CryptogramOptions, PuzzleLength } from '@/utils/puzzleOptions'
+import type { CryptogramOptions, PuzzleLength, PuzzleShape } from '@/utils/puzzleOptions'
 import { buildHint } from '@/utils/puzzlePicker'
 
 import { answerWords, drawFromPacks } from './packDraw'
@@ -37,9 +37,9 @@ const MINIMUM_ANSWERS = 5
 
 const MAX_LETTERS: Record<PuzzleLength, number> = { short: 28, medium: 36, long: 44 }
 
-export const cryptogramRulesFor = (options: CryptogramOptions): CryptogramRules => ({ maxLetters: MAX_LETTERS[options.length], givenLetters: Number(options.headStart) })
+export const cryptogramRulesFor = (options: PuzzleShape<CryptogramOptions>): CryptogramRules => ({ maxLetters: MAX_LETTERS[options.length], givenLetters: Number(options.headStart) })
 
-export const describeCryptogram = (options: CryptogramOptions): string => {
+export const describeCryptogram = (options: PuzzleShape<CryptogramOptions>): string => {
   const { maxLetters, givenLetters } = cryptogramRulesFor(options)
   return `Answers up to ${maxLetters} letters, with ${givenLetters} ${givenLetters === 1 ? 'code letter' : 'code letters'} solved`
 }
@@ -73,7 +73,7 @@ export const buildCryptogram = (pack: Pick<PuzzleManifestItem, 'key' | 'label' |
   return { id: puzzle.id, answer: puzzle.answer, hint: buildHint(puzzle, pack), difficultyTier: puzzle.difficultyTier, packKey: pack.key, packLabel: pack.label, words, cipherWords, plainByCipher, cipherLetters, given: shuffled(cipherLetters, rng).slice(0, rules.givenLetters) }
 }
 
-export const drawCryptogram = (packKeys: readonly string[], options: CryptogramOptions, rng: Rng = Math.random): CryptogramBoard | null => {
+export const drawCryptogram = (packKeys: readonly string[], options: PuzzleShape<CryptogramOptions>, rng: Rng = Math.random): CryptogramBoard | null => {
   const rules = cryptogramRulesFor(options)
   return drawFromPacks(packKeys, MINIMUM_ANSWERS, (pack, puzzles) => buildCryptogram(pack, puzzles, rules, rng), rng)
 }

@@ -2,7 +2,7 @@ import { useAutoPaperTheme } from '@rific/auto-paper'
 import { Button, Pressable } from '@rific/feedback-press'
 import { WELL_SHADOW } from '@tastic/hud/chrome'
 import { useIsFocused } from 'expo-router'
-import { JSX, memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { JSX, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -14,9 +14,10 @@ import { usePhysicalKeys } from '@/hooks/usePhysicalKeys'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { clearJumbleSlot, clearJumbleSlots, drawJumbleRound, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, type JumbleRound, type JumbleSlots, placeJumbleTile, revealJumbleLetter } from '@/utils/jumble'
+import { turnDurationMs } from '@/utils/puzzleOptions'
 
-import type { PuzzlePnpResult } from './PuzzlePnpRound'
-import { formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
+import type { PuzzleTurnProps } from './PuzzlePnpRound'
+import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleTurnClock, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
 
 const COLUMN_MAX_WIDTH = 480
@@ -60,10 +61,11 @@ const AnswerSlot = memo(({ index, letter, state, size, disabled, onPress }: Slot
 })
 AnswerSlot.displayName = 'AnswerSlot'
 
-type JumbleBoardProps = { puzzle: JumblePuzzle; frozen: boolean; onSolved: () => void; onHint: () => void }
+// `canReveal` is false in a Pass & Play turn: revealing letter after letter would win the race.
+type JumbleBoardProps = { puzzle: JumblePuzzle; frozen: boolean; canReveal: boolean; onSolved: () => void; onHint: () => void }
 
 // One scrambled answer. Keyed on the word, so each starts clean.
-const JumbleBoard = ({ puzzle, frozen, onSolved, onHint }: JumbleBoardProps): JSX.Element => {
+const JumbleBoard = ({ puzzle, frozen, canReveal, onSolved, onHint }: JumbleBoardProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
   const focused = useIsFocused()
@@ -148,9 +150,11 @@ const JumbleBoard = ({ puzzle, frozen, onSolved, onHint }: JumbleBoardProps): JS
       </Text>
       <View style={styles.pool}>{puzzle.tiles.map((tile) => (slots.includes(tile.id) ? <View key={tile.id} style={{ width: size, height: size }} /> : <PoolTile key={tile.id} id={tile.id} letter={tile.letter} size={size} disabled={disabled} onPress={handleTile} />))}</View>
       <View style={styles.actions}>
-        <Button mode='outlined' icon='format-letter-case' onPress={handleHint} disabled={disabled}>
-          Reveal Letter
-        </Button>
+        {canReveal ? (
+          <Button mode='outlined' icon='format-letter-case' onPress={handleHint} disabled={disabled}>
+            Reveal Letter
+          </Button>
+        ) : null}
         <Button mode='outlined' icon='backspace-outline' onPress={() => setSlots(clearJumbleSlots(slots, locked))} disabled={disabled || slots.every((slot, i) => slot === null || locked.includes(i))}>
           Clear
         </Button>
@@ -163,7 +167,10 @@ type Game = { round: JumbleRound | null; startedAt: number }
 
 // A prototype: a run of scrambled answers from one of the active player's packs. Their settings say how
 // many and how long (see jumble.ts). Nothing is saved yet, and it adds to no stats.
-export const JumbleScreen = ({ multiplayer }: { multiplayer?: { onComplete: (result: PuzzlePnpResult) => void } } = {}): JSX.Element => {
+//
+// A Pass & Play turn (`turn`, see PuzzlePnpRound) is a race: a point for every answer unscrambled before
+// the turn player's timer runs out, and unscrambling them all ends it early.
+export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const insets = useSafeAreaInsets()
   const { selectedPackKeys } = usePackSelection()
@@ -178,6 +185,9 @@ export const JumbleScreen = ({ multiplayer }: { multiplayer?: { onComplete: (res
   const [clueShown, setClueShown] = useState(false)
   const [advancing, setAdvancing] = useState(false)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
+  const [solvedCount, setSolvedCount] = useState(0)
+  const [turnOver, setTurnOver] = useState(false)
+  const remainingRef = useRef(turnDurationMs(options))
   const { round, startedAt } = game
   const total = round?.puzzles.length ?? 0
 
@@ -197,24 +207,38 @@ export const JumbleScreen = ({ multiplayer }: { multiplayer?: { onComplete: (res
     setClueShown(false)
     setAdvancing(false)
     setElapsedMs(null)
+    setSolvedCount(0)
   }, [draw])
 
+  const endTurn = useCallback(
+    (points: number, summary: string, detail?: string) => {
+      if (!turn || turnOver) return
+      setTurnOver(true)
+      turn.onEnd({ points, summary, detail })
+    },
+    [turn, turnOver]
+  )
   const handleSolved = useCallback(() => {
+    setSolvedCount((count) => count + 1)
     if (index < total - 1) {
       correctGuess()
       playCorrect()
       setAdvancing(true)
       return
     }
-    if (multiplayer) {
-      const elapsed = Date.now() - startedAt
-      multiplayer.onComplete({ won: true, elapsedMs: elapsed, hints, message: `You unscrambled all ${total}${hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`} in ${formatElapsed(elapsed)}.` })
-      return
-    }
     win()
     playWin()
+    if (turn) {
+      endTurn(total, `unscrambled all ${total} with ${formatClock(remainingRef.current)} to spare`)
+      return
+    }
     setElapsedMs(Date.now() - startedAt)
-  }, [index, total, startedAt, correctGuess, playCorrect, multiplayer, hints, win, playWin])
+  }, [index, total, startedAt, correctGuess, playCorrect, turn, endTurn, win, playWin])
+  // Time's up: the answer on the board, unless it was just unscrambled, is shown with the score.
+  const handleTimeUp = useCallback(() => {
+    const unfinished = !advancing ? round?.puzzles[index] : undefined
+    endTurn(solvedCount, `unscrambled ${solvedCount} of ${total}`, unfinished ? `The last one was ${unfinished.answer}.` : undefined)
+  }, [advancing, round, index, solvedCount, total, endTurn])
   const handleHint = useCallback(() => setHints((count) => count + 1), [])
   // Opening the clue is a hint too, as Hangman's is.
   const showClue = useCallback(() => {
@@ -232,10 +256,11 @@ export const JumbleScreen = ({ multiplayer }: { multiplayer?: { onComplete: (res
   return (
     <PuzzleBoardFrame difficultyTier={puzzle.difficultyTier} packLabel={round.packLabel} hint={puzzle.hint} hintRevealed={clueShown} onRevealHint={showClue}>
       <View style={[styles.body, { paddingBottom: insets.bottom + GUTTER }]}>
+        {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
         <Text testID='jumble-progress' variant='labelLarge' style={[styles.centerText, { color: colors.onSurfaceVariant }]}>
           Answer {index + 1} of {total}
         </Text>
-        <JumbleBoard key={`${startedAt}:${puzzle.id}`} puzzle={puzzle} frozen={advancing || elapsedMs !== null} onSolved={handleSolved} onHint={handleHint} />
+        <JumbleBoard key={`${startedAt}:${puzzle.id}`} puzzle={puzzle} frozen={advancing || elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} />
       </View>
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={message} onNext={newRound} /> : null}
     </PuzzleBoardFrame>

@@ -2,6 +2,7 @@ import { act, fireEvent, render } from '@testing-library/react-native'
 import { Portal } from 'react-native-paper'
 
 import { JumbleScreen } from '@/components/JumbleScreen'
+import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { store } from '@/redux/store'
@@ -26,9 +27,8 @@ const puzzle = (answer: string): JumblePuzzle => {
 }
 const ROUND: JumbleRound = { packKey: 'test', packLabel: 'Test Pack', puzzles: ['CAT', 'DOG', 'OWL', 'HEN', 'RED FOX'].map(puzzle) }
 
-type MultiplayerProps = { multiplayer?: { onComplete: (result: { won: boolean; elapsedMs?: number; message: string }) => void } }
 type Screen = Awaited<ReturnType<typeof renderScreen>>
-const renderScreen = (props: MultiplayerProps = {}) =>
+const renderScreen = (props: { turn?: PuzzleTurnProps } = {}) =>
   render(
     <Providers>
       <Portal.Host>
@@ -57,7 +57,7 @@ describe('JumbleScreen', () => {
     store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: ['animals'] }))
     const screen = await renderScreen()
 
-    expect(drawJumbleRound).toHaveBeenCalledWith(['animals'], { answers: '5', length: 'long' })
+    expect(drawJumbleRound).toHaveBeenCalledWith(['animals'], { answers: '5', length: 'long', timer: '60' })
     expect(screen.getByTestId('jumble-progress')).toHaveTextContent('Answer 1 of 5')
     expect(screen.getByLabelText('Difficulty: Easy')).toBeTruthy()
     expect(screen.queryByText(/Test Pack/)).toBeNull()
@@ -143,13 +143,33 @@ describe('JumbleScreen', () => {
     expect(screen.getByText('None of your selected packs has enough answers of the right length.')).toBeTruthy()
   })
 
-  it('reports a solved Pass & Play round without showing the solo celebration', async () => {
-    const onComplete = jest.fn()
-    jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX')] })
-    const screen = await renderScreen({ multiplayer: { onComplete } })
-    await pressTiles(screen, [0, 1, 2, 3, 4, 5])
+  // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per answer.
+  describe('a Pass & Play turn', () => {
+    it('ends early once every answer is unscrambled, scoring them all, with no Reveal Letter', async () => {
+      const onEnd = jest.fn()
+      jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX')] })
+      const screen = await renderScreen({ turn: { onEnd } })
+      expect(screen.queryByText('Reveal Letter')).toBeNull()
 
-    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ won: true, message: expect.stringContaining('You unscrambled all 1') }))
-    expect(screen.queryByText('Puzzle Solved!')).toBeNull()
+      await pressTiles(screen, [0, 1, 2, 3, 4, 5])
+
+      expect(onEnd).toHaveBeenCalledTimes(1)
+      expect(onEnd).toHaveBeenCalledWith({ points: 1, summary: expect.stringMatching(/^unscrambled all 1 with \d:\d\d to spare$/) })
+      expect(screen.queryByText('Puzzle Solved!')).toBeNull()
+    })
+
+    it('scores the answers unscrambled when time runs out, and gives the one on the board', async () => {
+      const onEnd = jest.fn()
+      jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX'), puzzle('BLUE JAY')] })
+      jest.useFakeTimers()
+      const screen = await renderScreen({ turn: { onEnd } })
+      expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('1:00')
+
+      await pressTiles(screen, [0, 1, 2, 3, 4, 5])
+      await act(async () => jest.advanceTimersByTime(60_000))
+
+      expect(onEnd).toHaveBeenCalledTimes(1)
+      expect(onEnd).toHaveBeenCalledWith({ points: 1, summary: 'unscrambled 1 of 2', detail: 'The last one was BLUE JAY.' })
+    })
   })
 })

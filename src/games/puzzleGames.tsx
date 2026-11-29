@@ -6,7 +6,7 @@ import { Portal } from 'react-native-paper'
 import { CryptogramScreen } from '@/components/CryptogramScreen'
 import { JumbleScreen } from '@/components/JumbleScreen'
 import { PuzzleGameArt } from '@/components/PuzzleArt'
-import { type PuzzlePnpResult, PuzzlePnpRound } from '@/components/PuzzlePnpRound'
+import { PuzzlePnpRound, type PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { WordSearchScreen } from '@/components/WordSearchScreen'
 import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID, type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
 
@@ -15,28 +15,12 @@ import { OWN_LOADOUT } from './ownLoadout'
 // Nothing of their own on the Stats tab yet: these prototypes don't record rounds.
 const NoStats = (): null => null
 
-const puzzleGame = (id: PuzzleGameId, title: string, blurb: string, Screen: ComponentType): GuidelessGameDefinition => {
-  // Its own Portal host keeps the fireworks and the solved card with this screen.
+const puzzleGame = (id: PuzzleGameId, title: string, blurb: string, Screen: ComponentType<{ turn?: PuzzleTurnProps }>): GuidelessGameDefinition => {
+  // Its own Portal host keeps the fireworks, the solved card and the turn card with this screen. Two or
+  // more at the table play it by turns (`mode=pnp`, see PuzzlePnpRound).
   const PlayScreen = (): JSX.Element => {
     const { mode } = useLocalSearchParams<{ mode?: string }>()
-    if (mode === 'pnp') {
-      return (
-        <Portal.Host>
-          <PuzzlePnpRound
-            gameLabel={title}
-            renderTurn={(turnId, turnIndex, onComplete) => {
-              const ScreenWithProps = Screen as ComponentType<{ multiplayer: { onComplete: (result: PuzzlePnpResult) => void } }>
-              return <ScreenWithProps key={`${turnId}:${turnIndex}`} multiplayer={{ onComplete }} />
-            }}
-          />
-        </Portal.Host>
-      )
-    }
-    return (
-      <Portal.Host>
-        <Screen />
-      </Portal.Host>
-    )
+    return <Portal.Host>{mode === 'pnp' ? <PuzzlePnpRound game={id} Screen={Screen} /> : <Screen />}</Portal.Host>
   }
   const Preview = ({ width, height }: GamePreviewProps): JSX.Element => <PuzzleGameArt game={id} width={width} height={height} />
   return { id, title, blurb, Preview, reducers: {}, useLoadout: OWN_LOADOUT, PlayScreen, keepStatusBar: true, StatsSections: NoStats }

@@ -39,6 +39,7 @@ import { GUEST_PLAYER_KEY, playerKeyFor } from '@/utils/players'
 import { getFocusedSeat, getSeatIdentity, getStanding, guestName, hasStandings, MAX_PNP_PLAYERS, type WordSource } from '@/utils/pnpSession'
 import { getPuzzleManifest, type PuzzleManifestItem } from '@/utils/puzzleCatalog'
 import { resolvePuzzle } from '@/utils/puzzlePicker'
+import { seatHasPuzzleTurns } from '@/utils/puzzleSession'
 import { getPnpRemovalLoss, isRoundPlayable } from '@/utils/roundState'
 import { getManifestUnlockProgress } from '@/utils/unlocks'
 
@@ -375,8 +376,10 @@ const swapLayerState = (chosen: boolean, hideAfterMs: number): ViewStyle => {
   return { ...(chosen ? styles.swapLayerChosen : {}), ...(visibility as unknown as ViewStyle) }
 }
 
-// What the remove confirm says a player leaving would take with them (see getPnpRemovalLoss).
-const removalMessage = ({ standing, word }: { standing: boolean; word: boolean }): string => [standing ? 'Their standing this session goes with them.' : '', word ? 'The word waiting on the board goes too.' : ''].filter(Boolean).join(' ')
+// What the remove confirm says a player leaving would take with them (see getPnpRemovalLoss): their
+// standing in Hangman or their points in a puzzle game, and a word waiting for them. The puzzle games'
+// setup page says it too.
+export const removalMessage = ({ standing, word }: { standing: boolean; word: boolean }): string => [standing ? 'Their standing this session goes with them.' : '', word ? 'The word waiting on the board goes too.' : ''].filter(Boolean).join(' ')
 
 // What New session's confirm says it clears.
 const newSessionMessage = (standings: boolean, word: boolean): string => [standings ? "Everyone's standing starts over." : '', word ? 'The word waiting on the board goes too.' : ''].filter(Boolean).join(' ')
@@ -549,7 +552,10 @@ export const LoadoutScreen = (): JSX.Element => {
   )
   const handleRemove = useCallback(
     (seatId: string) => {
-      const loss = getPnpRemovalLoss(store.getState().round.pnp, seatId)
+      const state = store.getState()
+      const hangmanLoss = getPnpRemovalLoss(state.round.pnp, seatId)
+      // Their points in the puzzle games go with them too (utils/puzzleSession.ts).
+      const loss = { ...hangmanLoss, standing: hangmanLoss.standing || seatHasPuzzleTurns(state.round.puzzleSessions, seatId) }
       if (loss.standing || loss.word) setRemoving({ id: seatId, message: removalMessage(loss) })
       else removeSeat(seatId)
     },

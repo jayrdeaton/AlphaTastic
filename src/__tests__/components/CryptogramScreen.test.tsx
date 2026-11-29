@@ -2,6 +2,7 @@ import { act, fireEvent, render } from '@testing-library/react-native'
 import { Portal } from 'react-native-paper'
 
 import { CryptogramScreen } from '@/components/CryptogramScreen'
+import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { store } from '@/redux/store'
@@ -23,7 +24,7 @@ jest.mock('@/utils/cryptogram', () => ({ ...jest.requireActual('@/utils/cryptogr
 // RED FOX in code, with R given.
 const BOARD: CryptogramBoard = { id: 'p1', answer: 'Red Fox', hint: 'An animal', difficultyTier: 'medium', packKey: 'test', packLabel: 'Test Pack', words: ['RED', 'FOX'], cipherWords: ['KLM', 'NPQ'], plainByCipher: { K: 'R', L: 'E', M: 'D', N: 'F', P: 'O', Q: 'X' }, cipherLetters: ['K', 'L', 'M', 'N', 'P', 'Q'], given: ['K'] }
 
-const renderScreen = (props: { multiplayer?: { onComplete: (result: { won: boolean; elapsedMs?: number; message: string }) => void } } = {}) =>
+const renderScreen = (props: { turn?: PuzzleTurnProps } = {}) =>
   render(
     <Providers>
       <Portal.Host>
@@ -49,7 +50,7 @@ describe('CryptogramScreen', () => {
     store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'cryptogram', key: 'headStart', value: '5' }))
     await renderScreen()
 
-    expect(jest.mocked(drawCryptogram).mock.calls[0][1]).toEqual({ length: 'medium', headStart: '5' })
+    expect(jest.mocked(drawCryptogram).mock.calls[0][1]).toEqual({ length: 'medium', headStart: '5', timer: '180' })
   })
 
   // Hangman's pills (Jay, 2026-11-19): the answer's difficulty, and Hint keeping the pack and clue until
@@ -129,13 +130,46 @@ describe('CryptogramScreen', () => {
     expect(screen.getByText('None of your selected packs has enough longer answers for a code.')).toBeTruthy()
   })
 
-  it('reports a solved Pass & Play cryptogram without opening solo Next Puzzle', async () => {
-    const onComplete = jest.fn()
-    const screen = await renderScreen({ multiplayer: { onComplete } })
+  // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per code word cracked.
+  describe('a Pass & Play turn', () => {
+    it('ends early once the whole code is cracked, scoring every word, with no Reveal Letter', async () => {
+      const onEnd = jest.fn()
+      const screen = await renderScreen({ turn: { onEnd } })
+      expect(screen.queryByText('Reveal Letter')).toBeNull()
 
-    await fireEvent.press(screen.getByText('Reveal Letter'))
-    await typeLetters(screen, 'DFOX')
+      await typeLetters(screen, 'EDFOX')
 
-    expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ won: true, message: expect.stringContaining('Red Fox, cracked') }))
+      expect(onEnd).toHaveBeenCalledTimes(1)
+      expect(onEnd).toHaveBeenCalledWith({ points: 2, summary: expect.stringMatching(/^cracked the whole code with \d:\d\d to spare$/) })
+      expect(screen.queryByText('Puzzle Solved!')).toBeNull()
+    })
+
+    it('scores the words written out right when time runs out, and gives the answer', async () => {
+      const onEnd = jest.fn()
+      store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'cryptogram', key: 'timer', value: '120' }))
+      jest.useFakeTimers()
+      const screen = await renderScreen({ turn: { onEnd } })
+      expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('2:00')
+
+      await typeLetters(screen, 'EDF')
+      await act(async () => jest.advanceTimersByTime(119_000))
+      expect(onEnd).not.toHaveBeenCalled()
+      await act(async () => jest.advanceTimersByTime(1_000))
+
+      expect(onEnd).toHaveBeenCalledTimes(1)
+      expect(onEnd).toHaveBeenCalledWith({ points: 1, summary: 'cracked 1 of 2 words', detail: 'It was Red Fox.' })
+      expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('0:00')
+    })
+
+    it("doesn't score a word the head start already finished", async () => {
+      jest.mocked(drawCryptogram).mockReturnValue({ ...BOARD, given: ['K', 'L', 'M'] })
+      const onEnd = jest.fn()
+      jest.useFakeTimers()
+      await renderScreen({ turn: { onEnd } })
+
+      await act(async () => jest.advanceTimersByTime(180_000))
+
+      expect(onEnd).toHaveBeenCalledWith({ points: 0, summary: 'cracked 0 of 1 word', detail: 'It was Red Fox.' })
+    })
   })
 })

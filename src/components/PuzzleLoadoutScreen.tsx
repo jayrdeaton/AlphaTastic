@@ -1,8 +1,9 @@
 import { FadingScrollView } from '@rific/auto-paper'
 import { Button, IconButton } from '@rific/feedback-press'
+import { ConfirmDialog } from '@tastic/hud/chrome'
 import type { Profile } from '@tastic/profile'
 import { router, useIsFocused } from 'expo-router'
-import { JSX, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { JSX, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -23,15 +24,18 @@ import { describeCryptogram } from '@/utils/cryptogram'
 import { describeJumble } from '@/utils/jumble'
 import { puzzleGameHref } from '@/utils/navigation'
 import { getSeatPlayer } from '@/utils/packTurns'
-import { MAX_PNP_PLAYERS } from '@/utils/pnpSession'
-import { type CryptogramOptions, type JumbleOptions, PUZZLE_GAME_SETUP, type WordSearchOptions } from '@/utils/puzzleOptions'
+import { getSeatIdentity, getStanding, guestName, MAX_PNP_PLAYERS, type PnpStanding } from '@/utils/pnpSession'
+import { type CryptogramOptions, type JumbleOptions, PUZZLE_GAME_SETUP, turnDurationMs, type WordSearchOptions } from '@/utils/puzzleOptions'
+import { getPuzzleSession, hasPuzzleTurns, pickPuzzleTurn, seatHasPuzzleTurns } from '@/utils/puzzleSession'
+import { getPnpRemovalLoss } from '@/utils/roundState'
 import { describeWordSearch } from '@/utils/wordSearch'
 
-import { isPlayerPickerOpen, PacksCard, PlayerRow, useSelectedPacks } from './LoadoutScreen'
+import { isPlayerPickerOpen, PacksCard, PlayerRow, removalMessage, useSelectedPacks } from './LoadoutScreen'
 import { CORNER_BAND_HEIGHT, LoadoutPressAway, LoadoutShell, useLoadoutPopoverHost } from './LoadoutShell'
 import { PacksScreen, type PacksScreenHandle } from './PacksScreen'
 import { PuzzleSettingPicker } from './PillPicker'
 import { PuzzleGameArt } from './PuzzleArt'
+import { formatClock } from './PuzzleScreenParts'
 import { isSeatPickerOpen, SeatsRow } from './SeatsRow'
 
 const GUTTER = 16
@@ -49,6 +53,12 @@ const describe = (game: PuzzleGameId, options: unknown): string => {
 
 const isSettingOpen = (openId: string | null) => openId?.startsWith(SETTING_PICKER_PREFIX) ?? false
 
+// The seats' badges show points here, never Hangman's standings.
+const NO_STANDINGS: Record<string, PnpStanding> = {}
+
+// A confirm waiting on its answer: a seat leaving, a seat switching players, or New session.
+type PendingConfirm = { kind: 'remove'; id: string; message: string } | { kind: 'switch'; id: string; profile: Profile | null; title: string; message: string } | { kind: 'clear'; message: string }
+
 // A group lifted over the page's tap catcher while a popover it holds is open, so the popover takes its
 // own taps (zIndex only orders one parent's children).
 const Group = ({ lifted, children }: { lifted: boolean; children: ReactNode }): JSX.Element => <View style={[styles.group, lifted && styles.lifted]}>{children}</View>
@@ -57,74 +67,137 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game:
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const host = useLoadoutPopoverHost()
+  const focused = useIsFocused()
   const dispatch = useDispatch()
   const store = useStore<RootState>()
   const { selectPlayer } = useProfilesActions()
   const { colorGuestSeats, forgetGuestSeat } = usePlayerData()
   const session = useSelector((state: RootState) => state.round.pnp.session)
+  const profiles = useSelector((state: RootState) => state.profiles)
+  const puzzleSession = useSelector((state: RootState) => getPuzzleSession(state.round.puzzleSessions, game))
   const { options, setOption } = usePuzzleOptions(game)
   const { selectedPacks, manifest, totalUnlocked, totalAvailable, overallProgress } = coveredPacks
   const values = options as unknown as Record<string, string>
   const padding = { paddingTop: insets.top + CORNER_BAND_HEIGHT + GAP / 2, paddingBottom: insets.bottom + GAP / 2 }
+  const table = session.players.length > 1
+  const played = hasPuzzleTurns(puzzleSession)
+  const points = useMemo(() => Object.fromEntries(Object.entries(puzzleSession.standings).map(([seatId, standing]) => [seatId, standing.points])), [puzzleSession])
+  const [confirm, setConfirm] = useState<PendingConfirm | null>(null)
+  const title = PUZZLE_GAME_SETUP[game].title
+
+  // The focused seat's player is the active one: their settings and packs are the page's.
+  const activateFocusedSeat = useCallback(() => {
+    const state = store.getState()
+    const player = getSeatPlayer(state, state.round.pnp.session.focusedId)
+    if (player) selectPlayer(player.profileId, player.seatId)
+  }, [store, selectPlayer])
 
   const handleFocus = useCallback(
     (seatId: string) => {
       dispatch(roundActions.focusPnpSeat(seatId))
-      const player = getSeatPlayer(store.getState(), seatId)
-      if (player) selectPlayer(player.profileId, player.seatId)
+      activateFocusedSeat()
     },
-    [dispatch, selectPlayer, store]
+    [dispatch, activateFocusedSeat]
   )
-  const handlePick = useCallback(
+  const seatProfile = useCallback(
     (seatId: string, profile: Profile | null) => {
       dispatch(roundActions.setPnpSeatProfile({ id: seatId, profile: profile ? { id: profile.id, name: profile.name } : null }))
-      if (session.focusedId === seatId) selectPlayer(profile?.id ?? null)
+      activateFocusedSeat()
     },
-    [dispatch, selectPlayer, session.focusedId]
+    [dispatch, activateFocusedSeat]
+  )
+  // Who sits in a seat: straight away when the seat hasn't played this session (in Hangman or any
+  // puzzle game), after a confirm when it has, since its standing stays with the seat, as on Hangman's
+  // page.
+  const handlePick = useCallback(
+    (seatId: string, profile: Profile | null) => {
+      const state = store.getState()
+      const { session: current } = state.round.pnp
+      const index = current.players.findIndex((player) => player.id === seatId)
+      const seat = current.players[index]
+      if (!seat || (seat.profileId ?? null) === (profile?.id ?? null)) return
+      if (getStanding(current, seatId).played === 0 && !seatHasPuzzleTurns(state.round.puzzleSessions, seatId)) {
+        seatProfile(seatId, profile)
+        return
+      }
+      const nextName = profile?.name ?? guestName(index)
+      setConfirm({ kind: 'switch', id: seatId, profile, title: `Switch to ${nextName}?`, message: `${nextName} takes over ${getSeatIdentity(current.players, seatId, state.profiles).name}'s standing this session.` })
+    },
+    [store, seatProfile]
+  )
+  // Straight away when nothing goes with the player; a confirm first when their standing (Hangman's, or
+  // their points in a puzzle game) or a word waiting for them in Hangman would, as on Hangman's page.
+  const removeSeat = useCallback(
+    (seatId: string) => {
+      dispatch(roundActions.removePnpPlayer(seatId))
+      if (store.getState().round.pnp.session.players.some((player) => player.id === seatId)) return
+      activateFocusedSeat()
+      void forgetGuestSeat(seatId)
+    },
+    [dispatch, store, activateFocusedSeat, forgetGuestSeat]
   )
   const handleRemove = useCallback(
     (seatId: string) => {
-      dispatch(roundActions.removePnpPlayer(seatId))
-      if (!store.getState().round.pnp.session.players.some((player) => player.id === seatId)) void forgetGuestSeat(seatId)
+      const state = store.getState()
+      const hangmanLoss = getPnpRemovalLoss(state.round.pnp, seatId)
+      const loss = { ...hangmanLoss, standing: hangmanLoss.standing || seatHasPuzzleTurns(state.round.puzzleSessions, seatId) }
+      if (loss.standing || loss.word) setConfirm({ kind: 'remove', id: seatId, message: removalMessage(loss) })
+      else removeSeat(seatId)
     },
-    [dispatch, forgetGuestSeat, store]
+    [store, removeSeat]
   )
   const handleReorder = useCallback((seatIds: string[]) => dispatch(roundActions.reorderPnpPlayers(seatIds)), [dispatch])
+  // This game's New session: everyone's points in it start over. Hangman's session is its own page's.
+  const openNewSession = useCallback(() => setConfirm({ kind: 'clear', message: `Everyone's points in ${title} start over.` }), [title])
+  const handleConfirm = useCallback(() => {
+    if (confirm?.kind === 'remove') removeSeat(confirm.id)
+    else if (confirm?.kind === 'switch') seatProfile(confirm.id, confirm.profile)
+    else if (confirm?.kind === 'clear') dispatch(roundActions.clearPuzzleSession(game))
+    setConfirm(null)
+  }, [confirm, removeSeat, seatProfile, dispatch, game])
+  const handleCancel = useCallback(() => setConfirm(null), [])
   const liftPlayers = isSeatPickerOpen(host.openId)
 
   useEffect(() => {
     colorGuestSeats()
   }, [colorGuestSeats, session.players])
 
+  // Whenever the page is shown (a turn left a player active) and whenever the focused seat changes.
   useEffect(() => {
-    const player = getSeatPlayer(store.getState(), session.focusedId)
-    if (player) selectPlayer(player.profileId, player.seatId)
-  }, [selectPlayer, session.focusedId, store])
+    if (focused) activateFocusedSeat()
+  }, [focused, session.focusedId, activateFocusedSeat])
+
+  // A Pass & Play turn's length only matters with two or more at the table.
+  const settings = PUZZLE_GAME_SETUP[game].settings.filter((setting) => table || !setting.pnpOnly)
+  const summary = table ? `${describe(game, options)}, in turns of ${formatClock(turnDurationMs(values as { timer: string }))}` : describe(game, options)
 
   return (
     <FadingScrollView testID='loadout-page' style={styles.flex} fadeHeight={insets.top + CORNER_BAND_HEIGHT} contentContainerStyle={[styles.page, padding]} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
       <LoadoutPressAway style={styles.pressAway} />
       <Group lifted={liftPlayers || isPlayerPickerOpen(host.openId)}>
-        {session.players.length > 1 ? <SeatsRow players={session.players} focusedId={session.focusedId} standings={session.standings} showStandings={Object.values(session.standings).some((standing) => standing.played > 0)} onFocus={handleFocus} onPick={handlePick} onRemove={handleRemove} onReorder={handleReorder} /> : null}
+        {table ? <SeatsRow players={session.players} focusedId={session.focusedId} standings={NO_STANDINGS} showStandings={played} points={points} onFocus={handleFocus} onPick={handlePick} onRemove={handleRemove} onReorder={handleReorder} removingId={confirm?.kind === 'remove' ? confirm.id : null} onNewSession={played ? openNewSession : undefined} /> : null}
         <PlayerRow />
       </Group>
       <PuzzleGameArt game={game} width={ART_WIDTH} height={ART_HEIGHT} />
       <Group lifted={isSettingOpen(host.openId)}>
         <View testID='puzzle-settings' style={[styles.pickers, isSettingOpen(host.openId) && styles.lifted]}>
-          {PUZZLE_GAME_SETUP[game].settings.map((setting) => (
+          {settings.map((setting) => (
             <PuzzleSettingPicker key={setting.key} id={`${SETTING_PICKER_PREFIX}${setting.key}`} host={host} setting={setting} value={values[setting.key]} onChange={setOption} />
           ))}
         </View>
         <View style={styles.summaryRow}>
           <Text testID='puzzle-summary' variant='bodySmall' style={[styles.summary, { color: theme.colors.onSurfaceVariant }]}>
-            {describe(game, options)}
+            {summary}
           </Text>
         </View>
       </Group>
       <PacksCard packs={selectedPacks} total={manifest.length} progress={overallProgress} unlocked={totalUnlocked} available={totalAvailable} onPress={onOpenPacks} />
-      <Button mode='contained' icon='play' onPress={onReady} disabled={selectedPacks.length === 0} accessibilityHint='Starts a new puzzle' style={styles.ready} contentStyle={styles.readyContent} labelStyle={actionType}>
+      <Button mode='contained' icon='play' onPress={onReady} disabled={selectedPacks.length === 0} accessibilityHint={table ? `Starts ${getSeatIdentity(session.players, pickPuzzleTurn(session.players, puzzleSession), profiles).name}'s turn` : 'Starts a new puzzle'} style={styles.ready} contentStyle={styles.readyContent} labelStyle={actionType}>
         Ready
       </Button>
+      <ConfirmDialog visible={confirm?.kind === 'remove'} icon='account-remove-outline' title={`Remove ${confirm?.kind === 'remove' ? getSeatIdentity(session.players, confirm.id, profiles).name : ''}?`} message={confirm?.message ?? ''} confirmLabel='Remove' cancelLabel='Cancel' onConfirm={handleConfirm} onCancel={handleCancel} destructive />
+      <ConfirmDialog visible={confirm?.kind === 'switch'} icon='account-switch-outline' title={confirm?.kind === 'switch' ? confirm.title : ''} message={confirm?.message ?? ''} confirmLabel='Switch' cancelLabel='Cancel' onConfirm={handleConfirm} onCancel={handleCancel} />
+      <ConfirmDialog visible={confirm?.kind === 'clear'} icon='restore' title='New Session?' message={confirm?.message ?? ''} confirmLabel='New Session' cancelLabel='Cancel' onConfirm={handleConfirm} onCancel={handleCancel} />
     </FadingScrollView>
   )
 }
@@ -155,14 +228,8 @@ export const PuzzleLoadoutScreen = ({ game }: { game: PuzzleGameId }): JSX.Eleme
     return true
   }, [packsVisible, hasPacks])
   const handleAdd = useCallback(() => dispatch(roundActions.addPnpPlayer()), [dispatch])
-  const handleReady = useCallback(() => {
-    if (session.players.length > 1) {
-      dispatch(roundActions.startPuzzlePnpSession())
-      router.push(puzzleGameHref(game, 'pnp'))
-    } else {
-      router.push(puzzleGameHref(game))
-    }
-  }, [dispatch, game, session.players.length])
+  // Two or more take turns, the session's points carrying on (New session clears them); one plays alone.
+  const handleReady = useCallback(() => router.push(puzzleGameHref(game, session.players.length > 1 ? 'pnp' : undefined)), [game, session.players.length])
 
   return (
     <LoadoutShell closeOverlay={closeOverlay} closeAllOverlays={closePacks} centerAction={<IconButton icon='account-plus' iconColor={theme.colors.onSurface} size={24} onPress={handleAdd} disabled={session.players.length >= MAX_PNP_PLAYERS} hitSlop={4} accessibilityLabel='Add player' />} overlays={<PacksScreen ref={packsRef} visible={packsVisible} onDismiss={closePacks} selectedKeys={selectedPackKeys} onChangeSelectedKeys={setSelectedPackKeys} packsVersion={packsVersion} onPacksChanged={refreshCustomPacks} mode={mode} difficulty={difficulty} />}>

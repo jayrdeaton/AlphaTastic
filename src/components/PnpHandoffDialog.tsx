@@ -1,5 +1,5 @@
 import { Button } from '@rific/feedback-press'
-import { ConfirmDialog, overlayActionStyles, OverlayBackdrop, OverlayCard, useCompactDialog, useOverlayCardColors } from '@tastic/hud/chrome'
+import { ConfirmDialog, DialogHeader, overlayActionStyles, OverlayBackdrop, OverlayCard, useCompactDialog, useOverlayCardColors } from '@tastic/hud/chrome'
 import { type Profile, ProfileChip } from '@tastic/profile'
 import { JSX, useEffect } from 'react'
 import { BackHandler, StyleSheet, View } from 'react-native'
@@ -20,12 +20,29 @@ export type PnpHandoffDialogProps = {
   guesserProfile?: Profile | null
   writerName: string
   onReady: () => void
-  messageOverride?: string
 }
 
 // The size of hud's DialogHeader icon, full and compact, which the guesser's chip stands in for.
 const HEADER_CHIP_SIZE = 64
 const COMPACT_HEADER_CHIP_SIZE = 32
+
+export const HANDOFF_ICON = 'account-arrow-right'
+
+// A hand-off card's header: the player's chip over (or, compact, beside) their name when they sit as a
+// profile, else hud's DialogHeader with the hand-off glyph, as ConfirmDialog draws it. Also the puzzle
+// games' turn card's (PuzzleTurnCard).
+export const HandoffHeader = ({ title, profile, compact }: { title: string; profile: Profile | null | undefined; compact: boolean }): JSX.Element => {
+  const theme = useTheme()
+  if (!profile) return <DialogHeader icon={HANDOFF_ICON} title={title} color={theme.colors.primary} compact={compact} />
+  return (
+    <View style={compact ? styles.headerCompact : styles.header}>
+      <ProfileChip profile={profile} size={compact ? COMPACT_HEADER_CHIP_SIZE : HEADER_CHIP_SIZE} />
+      <Text accessibilityRole='header' variant={compact ? 'headlineSmall' : 'headlineLarge'} style={[styles.title, compact && styles.titleCompact, { color: theme.colors.primary }, titleType]}>
+        {title}
+      </Text>
+    </View>
+  )
+}
 
 type ProfileHandoffCardProps = { visible: boolean; title: string; message: string; profile: Profile; onReady: () => void }
 
@@ -50,12 +67,7 @@ const ProfileHandoffCard = ({ visible, title, message, profile, onReady }: Profi
     <Portal>
       <OverlayBackdrop style={styles.overlay} onLayout={onLayout}>
         <OverlayCard style={styles.card}>
-          <View style={compact ? styles.headerCompact : styles.header}>
-            <ProfileChip profile={profile} size={compact ? COMPACT_HEADER_CHIP_SIZE : HEADER_CHIP_SIZE} />
-            <Text accessibilityRole='header' variant={compact ? 'headlineSmall' : 'headlineLarge'} style={[styles.title, compact && styles.titleCompact, { color: theme.colors.primary }, titleType]}>
-              {title}
-            </Text>
-          </View>
+          <HandoffHeader title={title} profile={profile} compact={compact} />
           <Text variant='bodyLarge' style={[styles.body, { color: fg }]}>
             {message}
           </Text>
@@ -77,11 +89,11 @@ const ProfileHandoffCard = ({ visible, title, message, profile, onReady }: Profi
 // Cancel: the round is already set up, so the only way forward is Ready. The card has no backdrop
 // dismissal either, so a stray touch during the physical hand-off can't end it early or reach the
 // keyboard underneath (Game is also locked until Ready, see its `locked` prop).
-export const PnpHandoffDialog = ({ visible, guesserName, guesserProfile, writerName, onReady, messageOverride }: PnpHandoffDialogProps): JSX.Element | null => {
+export const PnpHandoffDialog = ({ visible, guesserName, guesserProfile, writerName, onReady }: PnpHandoffDialogProps): JSX.Element | null => {
   const title = `${guesserName}'s Turn`
-  const message = messageOverride ?? `${writerName}'s word is set.`
+  const message = `${writerName}'s word is set.`
   // In a shade of the guesser's color that reads on the card (ReadableAccent).
-  return <ReadableAccent>{guesserProfile ? <ProfileHandoffCard visible={visible} title={title} message={message} profile={guesserProfile} onReady={onReady} /> : <ConfirmDialog visible={visible} icon='account-arrow-right' title={title} message={message} confirmLabel='Ready' onConfirm={onReady} />}</ReadableAccent>
+  return <ReadableAccent>{guesserProfile ? <ProfileHandoffCard visible={visible} title={title} message={message} profile={guesserProfile} onReady={onReady} /> : <ConfirmDialog visible={visible} icon={HANDOFF_ICON} title={title} message={message} confirmLabel='Ready' onConfirm={onReady} />}</ReadableAccent>
 }
 
 const styles = StyleSheet.create({

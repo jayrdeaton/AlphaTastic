@@ -1,7 +1,7 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
 import { Button, Pressable } from '@rific/feedback-press'
 import { useIsFocused } from 'expo-router'
-import { JSX, memo, useCallback, useMemo, useState } from 'react'
+import { JSX, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -13,10 +13,11 @@ import { usePhysicalKeys } from '@/hooks/usePhysicalKeys'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { assignGuess, type CryptogramBoard, type CryptogramGuesses, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
+import { turnDurationMs } from '@/utils/puzzleOptions'
 
 import { PuzzleKeyboard } from './PuzzleKeyboard'
-import type { PuzzlePnpResult } from './PuzzlePnpRound'
-import { formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
+import type { PuzzleTurnProps } from './PuzzlePnpRound'
+import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleTurnClock, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
 
 const COLUMN_MAX_WIDTH = 480
@@ -44,10 +45,22 @@ const CipherCell = memo(({ cipher, guess, state, size, disabled, onPress }: Cell
 })
 CipherCell.displayName = 'CipherCell'
 
-type BoardProps = { board: CryptogramBoard; frozen: boolean; onSolved: () => void; onHint: () => void }
+// `canReveal` is false in a Pass & Play turn: revealing letter after letter would win the race. Every
+// change to the letters written is reported (onGuessesChange), for a turn's score when time runs out.
+type BoardProps = { board: CryptogramBoard; frozen: boolean; canReveal: boolean; onSolved: () => void; onHint: () => void; onGuessesChange?: (guesses: CryptogramGuesses) => void }
+
+// The code words written out right: those whose every letter is, among the words that count (a turn's
+// words not already finished by the head start, see crackableWords).
+export const crackedWords = (board: CryptogramBoard, guesses: CryptogramGuesses, words: number[]): number => words.filter((index) => [...board.cipherWords[index]].every((cipher) => guesses[cipher] === board.plainByCipher[cipher])).length
+
+// The code words a turn can score: every one the head start's letters don't already finish.
+export const crackableWords = (board: CryptogramBoard): number[] => {
+  const given = startingGuesses(board)
+  return board.cipherWords.flatMap((word, index) => ([...word].every((cipher) => given[cipher] === board.plainByCipher[cipher]) ? [] : [index]))
+}
 
 // The coded answer and the keyboard. Keyed on the puzzle, so each starts clean.
-const CryptogramBoardView = ({ board, frozen, onSolved, onHint }: BoardProps): JSX.Element => {
+const CryptogramBoardView = ({ board, frozen, canReveal, onSolved, onHint, onGuessesChange }: BoardProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
   const focused = useIsFocused()
@@ -60,6 +73,10 @@ const CryptogramBoardView = ({ board, frozen, onSolved, onHint }: BoardProps): J
   const solved = isCryptogramSolved(board, guesses)
   const wrong = isCryptogramFull(board, guesses) && !solved
   const disabled = frozen || solved
+
+  useEffect(() => {
+    onGuessesChange?.(guesses)
+  }, [guesses, onGuessesChange])
 
   const commit = useCallback(
     (next: CryptogramGuesses, from: string | null) => {
@@ -133,11 +150,13 @@ const CryptogramBoardView = ({ board, frozen, onSolved, onHint }: BoardProps): J
           {wrong ? 'Not quite. Some letters are wrong.' : ' '}
         </Text>
       </ScrollView>
-      <View style={styles.actions}>
-        <Button mode='outlined' icon='format-letter-case' onPress={handleHint} disabled={disabled}>
-          Reveal Letter
-        </Button>
-      </View>
+      {canReveal ? (
+        <View style={styles.actions}>
+          <Button mode='outlined' icon='format-letter-case' onPress={handleHint} disabled={disabled}>
+            Reveal Letter
+          </Button>
+        </View>
+      ) : null}
       <PuzzleKeyboard used={used} fixed={fixed} disabled={disabled} onLetter={handleLetter} onErase={handleErase} />
     </>
   )
@@ -148,7 +167,11 @@ type Game = { board: CryptogramBoard | null; startedAt: number }
 // A prototype: one answer from the active player's packs in a letter-for-letter code. Their settings say
 // how long it can run and how many letters start solved (see cryptogram.ts). Nothing is saved yet,
 // and it adds to no stats.
-export const CryptogramScreen = ({ multiplayer }: { multiplayer?: { onComplete: (result: PuzzlePnpResult) => void } } = {}): JSX.Element => {
+//
+// A Pass & Play turn (`turn`, see PuzzlePnpRound) is a race: a point for every code word cracked when the
+// turn player's timer runs out (the head start's own words don't count), and cracking the whole code
+// ends it early.
+export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Element => {
   const insets = useSafeAreaInsets()
   const { selectedPackKeys } = usePackSelection()
   const { options } = usePuzzleOptions(CRYPTOGRAM_GAME_ID)
@@ -160,7 +183,14 @@ export const CryptogramScreen = ({ multiplayer }: { multiplayer?: { onComplete: 
   // Hangman's Hint pill: the pack, then the clue, once pressed.
   const [clueShown, setClueShown] = useState(false)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
+  const [turnOver, setTurnOver] = useState(false)
+  const remainingRef = useRef(turnDurationMs(options))
+  const guessesRef = useRef<CryptogramGuesses>({})
   const { board, startedAt } = game
+  const crackable = useMemo(() => (board ? crackableWords(board) : []), [board])
+  const handleGuessesChange = useCallback((guesses: CryptogramGuesses) => {
+    guessesRef.current = guesses
+  }, [])
 
   const newPuzzle = useCallback(() => {
     setGame(draw())
@@ -168,17 +198,29 @@ export const CryptogramScreen = ({ multiplayer }: { multiplayer?: { onComplete: 
     setClueShown(false)
     setElapsedMs(null)
   }, [draw])
+  const endTurn = useCallback(
+    (points: number, summary: string, detail?: string) => {
+      if (!turn || turnOver) return
+      setTurnOver(true)
+      turn.onEnd({ points, summary, detail })
+    },
+    [turn, turnOver]
+  )
   const handleSolved = useCallback(() => {
-    if (multiplayer) {
-      const elapsed = Date.now() - startedAt
-      const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
-      multiplayer.onComplete({ won: true, elapsedMs: elapsed, hints, message: `${board?.answer ?? 'Puzzle'}, cracked${help} in ${formatElapsed(elapsed)}.` })
-      return
-    }
     win()
     playWin()
+    if (turn) {
+      endTurn(crackable.length, `cracked the whole code with ${formatClock(remainingRef.current)} to spare`)
+      return
+    }
     setElapsedMs(Date.now() - startedAt)
-  }, [startedAt, multiplayer, hints, board?.answer, win, playWin])
+  }, [startedAt, turn, endTurn, crackable, win, playWin])
+  // Time's up: the words written out right so far score, and the answer is shown.
+  const handleTimeUp = useCallback(() => {
+    if (!board) return
+    const cracked = crackedWords(board, guessesRef.current, crackable)
+    endTurn(cracked, `cracked ${cracked} of ${crackable.length} ${crackable.length === 1 ? 'word' : 'words'}`, `It was ${board.answer}.`)
+  }, [board, crackable, endTurn])
   const handleHint = useCallback(() => setHints((count) => count + 1), [])
   // Opening the clue is a hint too, as Hangman's is.
   const showClue = useCallback(() => {
@@ -192,7 +234,8 @@ export const CryptogramScreen = ({ multiplayer }: { multiplayer?: { onComplete: 
   return (
     <PuzzleBoardFrame difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint} hintRevealed={clueShown} onRevealHint={showClue}>
       <View style={[styles.body, { paddingBottom: insets.bottom + 8 }]}>
-        <CryptogramBoardView key={startedAt} board={board} frozen={elapsedMs !== null} onSolved={handleSolved} onHint={handleHint} />
+        {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
+        <CryptogramBoardView key={startedAt} board={board} frozen={elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} onGuessesChange={handleGuessesChange} />
       </View>
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={`${board.answer}, cracked${help} in ${formatElapsed(elapsedMs)}.`} onNext={newPuzzle} /> : null}
     </PuzzleBoardFrame>

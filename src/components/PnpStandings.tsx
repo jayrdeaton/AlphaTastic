@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import { Text } from 'react-native-paper'
 
 import { formatWinRate, type PnpStandingRow } from '@/utils/pnpSession'
+import { formatPoints, type PuzzleStandingRow } from '@/utils/puzzleSession'
 
 import { PlayerMark } from './PlayerIdentity'
 
@@ -20,7 +21,8 @@ const STANDINGS_CHIP_SIZE = 20
 
 export type PnpStandingsListProps = {
   // In the order they're shown: seat order on the round-over card, ranked on the session's last card.
-  rows: PnpStandingRow[]
+  // Hangman's rows count words solved; a puzzle game's turn card shows points (PuzzleTurnCard).
+  rows: (PnpStandingRow | PuzzleStandingRow)[]
   // Two puts the rows side by side in pairs, reading across then down.
   columns?: 1 | 2
   // The ink, and a quieter one for a player who hasn't guessed yet: a card's colors, or the board's.
@@ -42,22 +44,25 @@ export const standingsLineCount = (count: number, columns: 1 | 2): number => Mat
 // line up.
 export const PnpStandingsList = ({ rows, columns = 1, color, mutedColor, highlightId, showRate = false }: PnpStandingsListProps): JSX.Element => {
   const withChips = rows.some((row) => row.profile)
-  const entry = (row: PnpStandingRow) => {
+  const entry = (row: PnpStandingRow | PuzzleStandingRow) => {
     const guessed = row.played > 0
     const textStyle = [styles.text, row.id === highlightId && styles.highlight, { color: guessed ? color : mutedColor }]
+    const points = 'points' in row
+    const score = 'points' in row ? `${row.points}` : `${row.wins} of ${row.played}`
+    const spoken = 'points' in row ? formatPoints(row.points) : `${row.wins} of ${row.played} solved${showRate ? `, ${formatWinRate(row)}` : ''}`
     return (
-      <View key={row.id} accessible accessibilityLabel={guessed ? `${row.name}: ${row.wins} of ${row.played} solved${showRate ? `, ${formatWinRate(row)}` : ''}` : `${row.name}: no words guessed yet`} style={[styles.entry, columns > 1 && styles.cell]}>
+      <View key={row.id} accessible accessibilityLabel={guessed ? `${row.name}: ${spoken}` : `${row.name}: ${points ? 'no turn yet' : 'no words guessed yet'}`} style={[styles.entry, columns > 1 && styles.cell]}>
         {withChips ? <PlayerMark profile={row.profile} size={STANDINGS_CHIP_SIZE} reserve /> : null}
         {/* One line: a long name gives way (with an ellipsis) to the numbers beside it. */}
         <Text variant='bodyLarge' numberOfLines={1} style={[textStyle, styles.name]}>
           {row.name}
         </Text>
         <Text variant='bodyLarge' style={[textStyle, styles.number]}>
-          {guessed ? `${row.wins} of ${row.played}` : '-'}
+          {guessed ? score : '-'}
         </Text>
-        {showRate ? (
+        {showRate && !points ? (
           <Text variant='bodyLarge' style={[textStyle, styles.number, styles.rate]}>
-            {formatWinRate(row)}
+            {formatWinRate(row as PnpStandingRow)}
           </Text>
         ) : null}
       </View>

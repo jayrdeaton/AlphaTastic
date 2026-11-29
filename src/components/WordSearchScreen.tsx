@@ -1,4 +1,4 @@
-import { JSX, useCallback, useEffect, useState } from 'react'
+import { JSX, useCallback, useRef, useState } from 'react'
 import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -8,10 +8,11 @@ import { useGameHaptics } from '@/hooks/useGameHaptics'
 import { usePackSelection } from '@/hooks/usePackSelection'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
+import { turnDurationMs } from '@/utils/puzzleOptions'
 import { drawWordSearch, findSelectedWord, type GridCell, type WordSearchBoard } from '@/utils/wordSearch'
 
-import type { PuzzlePnpResult } from './PuzzlePnpRound'
-import { formatElapsed, PUZZLE_TOP_HEIGHT, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleUnavailable } from './PuzzleScreenParts'
+import type { PuzzleTurnProps } from './PuzzlePnpRound'
+import { formatClock, formatElapsed, PUZZLE_CLOCK_HEIGHT, PUZZLE_TOP_HEIGHT, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleTurnClock, PuzzleUnavailable } from './PuzzleScreenParts'
 import { type FoundWord, WordSearchGrid } from './WordSearchGrid'
 
 const COLUMN_MAX_WIDTH = 480
@@ -25,7 +26,10 @@ type Puzzle = { board: WordSearchBoard | null; startedAt: number }
 // A prototype of Word Search, built to find out whether grids themed by the packs are fun. A grid comes
 // from one of the active player's selected packs, and their settings set its size and directions
 // (see wordSearch.ts). Nothing is saved yet: leaving drops the puzzle, and it adds to no stats.
-export const WordSearchScreen = ({ multiplayer }: { multiplayer?: { onComplete: (result: PuzzlePnpResult) => void } } = {}): JSX.Element => {
+//
+// A Pass & Play turn (`turn`, see PuzzlePnpRound) is a race: a point for every word found before the
+// turn player's timer runs out, and finding them all ends it early.
+export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const window = useWindowDimensions()
@@ -39,32 +43,21 @@ export const WordSearchScreen = ({ multiplayer }: { multiplayer?: { onComplete: 
   const [found, setFound] = useState<FoundWord[]>([])
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null)
-  const timerSeconds = Number(options.timer ?? '45')
-  const [remainingSeconds, setRemainingSeconds] = useState(multiplayer ? timerSeconds : 0)
-  const [timerFinished, setTimerFinished] = useState(false)
+  const [turnOver, setTurnOver] = useState(false)
+  const remainingRef = useRef(turnDurationMs(options))
 
   const { board, startedAt } = puzzle
-  const solved = elapsedMs !== null || timerFinished
+  const solved = elapsedMs !== null || turnOver
 
-  useEffect(() => {
-    if (!multiplayer || timerFinished) return
-    const interval = setInterval(() => {
-      setRemainingSeconds((current) => {
-        if (current <= 1) {
-          setTimerFinished(true)
-          multiplayer.onComplete({
-            won: found.length > 0,
-            score: found.length,
-            elapsedMs: timerSeconds * 1000,
-            message: found.length === 0 ? `Time's up. No words found.` : `Time's up. Found ${found.length} of ${board?.words.length ?? 0} words.`
-          })
-          return 0
-        }
-        return current - 1
-      })
-    }, 1000)
-    return () => clearInterval(interval)
-  }, [board?.words.length, found.length, multiplayer, timerSeconds, remainingSeconds, timerFinished])
+  const endTurn = useCallback(
+    (points: number, summary: string) => {
+      if (!turn || turnOver) return
+      setTurnOver(true)
+      turn.onEnd({ points, summary })
+    },
+    [turn, turnOver]
+  )
+  const handleTimeUp = useCallback(() => endTurn(found.length, `found ${found.length} of ${board?.words.length ?? 0} words`), [endTurn, found.length, board])
 
   const newPuzzle = useCallback(() => {
     setPuzzle(draw())
@@ -89,20 +82,15 @@ export const WordSearchScreen = ({ multiplayer }: { multiplayer?: { onComplete: 
         playCorrect()
         return
       }
-      if (multiplayer) {
-        multiplayer.onComplete({
-          won: true,
-          score: next.length,
-          elapsedMs: (timerSeconds - remainingSeconds) * 1000,
-          message: `You found all ${next.length} words with ${remainingSeconds} seconds left.`
-        })
-        return
-      }
       win()
       playWin()
+      if (turn) {
+        endTurn(next.length, `found all ${next.length} words with ${formatClock(remainingRef.current)} to spare`)
+        return
+      }
       setElapsedMs(Date.now() - startedAt)
     },
-    [board, found, startedAt, correctGuess, playCorrect, multiplayer, timerSeconds, remainingSeconds, win, playWin]
+    [board, found, startedAt, correctGuess, playCorrect, turn, endTurn, win, playWin]
   )
 
   const handleLayout = useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => setMeasured({ width: layout.width, height: layout.height }), [])
@@ -114,7 +102,7 @@ export const WordSearchScreen = ({ multiplayer }: { multiplayer?: { onComplete: 
   const { size, words } = board
   const width = measured?.width ?? Math.min(window.width, COLUMN_MAX_WIDTH)
   const height = measured?.height ?? window.height - insets.top - insets.bottom - PUZZLE_TOP_HEIGHT
-  const listHeight = Math.ceil(words.length / WORD_COLUMNS) * WORD_ROW_HEIGHT + PROGRESS_HEIGHT
+  const listHeight = Math.ceil(words.length / WORD_COLUMNS) * WORD_ROW_HEIGHT + PROGRESS_HEIGHT + (turn ? PUZZLE_CLOCK_HEIGHT : 0)
   const cellSize = Math.max(16, Math.floor(Math.min(width - GUTTER * 2, height - listHeight) / size))
   const foundIds = new Set(found.map(({ id }) => id))
 
@@ -125,15 +113,11 @@ export const WordSearchScreen = ({ multiplayer }: { multiplayer?: { onComplete: 
       <View style={[styles.body, { paddingBottom: insets.bottom }]}>
         <View style={styles.fill} onLayout={handleLayout}>
           <View style={styles.centered}>
+            {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!solved} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
             <WordSearchGrid board={board} cellSize={cellSize} found={found} disabled={solved} onSelect={handleSelect} />
             <Text testID='word-search-progress' variant='labelLarge' style={[styles.progress, { color: theme.colors.onSurfaceVariant }]}>
               {found.length} of {words.length} found
             </Text>
-            {multiplayer ? (
-              <Text testID='word-search-timer' variant='titleMedium' style={[styles.timer, { color: theme.colors.primary }]}>
-                {remainingSeconds}s
-              </Text>
-            ) : null}
             <View style={[styles.words, { width: cellSize * size }]}>
               {words.map((word) => {
                 const isFound = foundIds.has(word.id)
@@ -148,7 +132,7 @@ export const WordSearchScreen = ({ multiplayer }: { multiplayer?: { onComplete: 
         </View>
       </View>
 
-      {elapsedMs !== null && !multiplayer ? <PuzzleSolvedCelebration message={`You found all ${words.length} in ${formatElapsed(elapsedMs)}.`} onNext={newPuzzle} /> : null}
+      {elapsedMs !== null ? <PuzzleSolvedCelebration message={`You found all ${words.length} in ${formatElapsed(elapsedMs)}.`} onNext={newPuzzle} /> : null}
     </PuzzleBoardFrame>
   )
 }
@@ -158,7 +142,6 @@ const styles = StyleSheet.create({
   centered: { alignItems: 'center' },
   fill: { flex: 1, justifyContent: 'center' },
   progress: { lineHeight: PROGRESS_HEIGHT },
-  timer: { lineHeight: 24, textAlign: 'center' },
   word: { lineHeight: WORD_ROW_HEIGHT, paddingRight: 8, width: `${100 / WORD_COLUMNS}%` },
   wordFound: { opacity: 0.6, textDecorationLine: 'line-through' },
   words: { flexDirection: 'row', flexWrap: 'wrap' }

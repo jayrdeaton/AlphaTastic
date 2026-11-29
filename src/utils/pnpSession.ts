@@ -128,10 +128,14 @@ const aroundTheTableFrom = (players: PnpPlayer[], playerId: string): PnpPlayer[]
 // The fair pick for who guesses the writer's word: whoever has guessed the fewest words this session,
 // ties going around the table from the seat after the writer's. With two players that's always the
 // other one.
-export const pickFairGuesser = (session: Pick<PnpSession, 'players' | 'standings'>, writerId: string): string => {
+// Any standings that count turns played will do: a puzzle game's points too (puzzleSession.ts).
+type PlayedCounts = { players: PnpPlayer[]; standings: Record<string, { played: number }> }
+
+export const pickFairGuesser = (session: PlayedCounts, writerId: string): string => {
+  const played = (id: string) => session.standings[id]?.played ?? 0
   let pick: PnpPlayer | null = null
   for (const player of aroundTheTableFrom(session.players, writerId)) {
-    if (!pick || getStanding(session, player.id).played < getStanding(session, pick.id).played) pick = player
+    if (!pick || played(player.id) < played(pick.id)) pick = player
   }
   return pick?.id ?? writerId
 }

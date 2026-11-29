@@ -1,18 +1,32 @@
 import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID, PUZZLE_GAME_IDS, type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
 
 export type PuzzleLength = 'short' | 'medium' | 'long'
-export type WordSearchOptions = { grid: 'small' | 'medium' | 'large'; directions: 'straight' | 'diagonal' | 'backward'; timer?: '30' | '45' | '60' }
-export type JumbleOptions = { answers: '3' | '5' | '10'; length: PuzzleLength }
-export type CryptogramOptions = { length: PuzzleLength; headStart: '1' | '3' | '5' }
+// `timer` is a Pass & Play turn's length in seconds (see PuzzlePnpRound): a turn is a race for points.
+export type WordSearchOptions = { grid: 'small' | 'medium' | 'large'; directions: 'straight' | 'diagonal' | 'backward'; timer: '30' | '45' | '60' }
+export type JumbleOptions = { answers: '3' | '5' | '10'; length: PuzzleLength; timer: '60' | '90' | '120' }
+export type CryptogramOptions = { length: PuzzleLength; headStart: '1' | '3' | '5'; timer: '120' | '180' | '300' }
+// What a puzzle's own shape depends on: everything but the Pass & Play turn timer, which only the
+// turn's clock reads.
+export type PuzzleShape<O> = Omit<O, 'timer'>
 export type PuzzleOptionsByGame = { [WORD_SEARCH_GAME_ID]: WordSearchOptions; [JUMBLE_GAME_ID]: JumbleOptions; [CRYPTOGRAM_GAME_ID]: CryptogramOptions }
 // What a player has changed, by game. Anything left out is at its default.
 export type PlayerPuzzleOptions = { [G in PuzzleGameId]?: Partial<PuzzleOptionsByGame[G]> }
 
 export type PuzzleSettingChoice = { value: string; label: string; icon: string }
 // `caption` is the short name over the pill's pick (Jay, 2026-11-19, as Difficulty's), where `label`
-// is the setting's whole name.
-export type PuzzleSetting = { key: string; label: string; caption: string; choices: PuzzleSettingChoice[] }
+// is the setting's whole name. A `pnpOnly` setting only matters with two or more at the table, so the
+// setup screen only shows it then.
+export type PuzzleSetting = { key: string; label: string; caption: string; choices: PuzzleSettingChoice[]; pnpOnly?: boolean }
 export type PuzzleGameSetup = { title: string; settings: PuzzleSetting[]; defaults: Record<string, string> }
+
+// A Pass & Play turn's length, each game's own choices (a cryptogram takes longer than a grid).
+const turnTimer = (choices: [string, string][]): PuzzleSetting => ({
+  key: 'timer',
+  label: 'Pass & Play turn timer',
+  caption: 'Timer',
+  pnpOnly: true,
+  choices: choices.map(([value, label], index) => ({ value, label, icon: ['timer-outline', 'timer-sand', 'timer'][index] }))
+})
 
 const LENGTH_CHOICES: PuzzleSettingChoice[] = [
   { value: 'short', label: 'Short', icon: 'signal-cellular-1' },
@@ -45,16 +59,11 @@ export const PUZZLE_GAME_SETUP: Record<PuzzleGameId, PuzzleGameSetup> = {
           { value: 'backward', label: 'Backward', icon: 'swap-horizontal' }
         ]
       },
-      {
-        key: 'timer',
-        label: 'Pass & Play turn timer',
-        caption: 'Timer',
-        choices: [
-          { value: '30', label: '30 seconds', icon: 'timer-outline' },
-          { value: '45', label: '45 seconds', icon: 'timer-sand' },
-          { value: '60', label: '60 seconds', icon: 'timer' }
-        ]
-      }
+      turnTimer([
+        ['30', '30 seconds'],
+        ['45', '45 seconds'],
+        ['60', '1 minute']
+      ])
     ],
     defaults: { grid: 'medium', directions: 'diagonal', timer: '45' }
   },
@@ -72,9 +81,14 @@ export const PUZZLE_GAME_SETUP: Record<PuzzleGameId, PuzzleGameSetup> = {
           { value: '10', label: '10 answers', icon: 'numeric-10-circle-outline' }
         ]
       },
-      { key: 'length', label: 'Answer length', caption: 'Length', choices: LENGTH_CHOICES }
+      { key: 'length', label: 'Answer length', caption: 'Length', choices: LENGTH_CHOICES },
+      turnTimer([
+        ['60', '1 minute'],
+        ['90', '90 seconds'],
+        ['120', '2 minutes']
+      ])
     ],
-    defaults: { answers: '5', length: 'medium' }
+    defaults: { answers: '5', length: 'medium', timer: '60' }
   },
   [CRYPTOGRAM_GAME_ID]: {
     title: 'Cryptogram',
@@ -89,11 +103,19 @@ export const PUZZLE_GAME_SETUP: Record<PuzzleGameId, PuzzleGameSetup> = {
           { value: '3', label: '3 letters', icon: 'numeric-3-circle-outline' },
           { value: '5', label: '5 letters', icon: 'numeric-5-circle-outline' }
         ]
-      }
+      },
+      turnTimer([
+        ['120', '2 minutes'],
+        ['180', '3 minutes'],
+        ['300', '5 minutes']
+      ])
     ],
-    defaults: { length: 'medium', headStart: '3' }
+    defaults: { length: 'medium', headStart: '3', timer: '180' }
   }
 }
+
+// A Pass & Play turn's length, in milliseconds.
+export const turnDurationMs = (options: { timer: string }): number => Number(options.timer) * 1000
 
 export const puzzleOptionsFor = <G extends PuzzleGameId>(game: G, stored: PlayerPuzzleOptions[G] | undefined): PuzzleOptionsByGame[G] => ({ ...PUZZLE_GAME_SETUP[game].defaults, ...stored }) as unknown as PuzzleOptionsByGame[G]
 

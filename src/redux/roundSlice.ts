@@ -1,10 +1,12 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import { profilesActions } from '@tastic/profile'
 
+import type { PuzzleGameId } from '@/constants/games'
 import type { PuzzleSourceMode } from '@/types/gameSession'
 import { isProfileId, type PlayerKey, playerKeyFor } from '@/utils/players'
 import { createDefaultPnpSession, createPlayer, getStanding, guestName, MAX_PNP_PLAYERS, MIN_PNP_PLAYERS, MIN_WRITE_PLAYERS, normalizePlayerName, numberGuests, packTurnRoundKey, pickFairGuesser, pickNextTurn, type PnpSession, seatAfterRemoved, type SeatedProfile, type WordSource } from '@/utils/pnpSession'
 import type { PuzzleDifficultyTier } from '@/utils/puzzleCatalog'
+import { getPuzzleStanding, type PuzzleSessions } from '@/utils/puzzleSession'
 
 import { playerSettingsActions } from './playerSettingsSlice'
 
@@ -66,6 +68,9 @@ export type RoundState = {
   // way Solitaire resumes.
   activeMode: PlayMode | null
   activeDoor: PlayMode | null
+  // Each puzzle game's Pass & Play points, played at the same table but apart from Hangman's session
+  // (utils/puzzleSession.ts). Not saved (store.ts leaves it out of the round's blob).
+  puzzleSessions: PuzzleSessions
 }
 
 export type RoundProgress = { guessedLetters: string[]; hintRevealed: boolean }
@@ -84,7 +89,8 @@ export const initialRoundState: RoundState = {
   solo: {},
   pnp: { ...emptyRound(0), phase: null, session: createDefaultPnpSession() },
   activeMode: null,
-  activeDoor: null
+  activeDoor: null,
+  puzzleSessions: {}
 }
 
 // A player's next round id. Ids only have to differ within one player's slot: the game screen keys its
@@ -208,21 +214,20 @@ const roundSlice = createSlice({
       if (action.payload === 'write' && session.players.length < MIN_WRITE_PLAYERS) return
       session.source = action.payload
     },
-    // The current seat taking a turn in a puzzle game's Pass & Play session. Unlike Hangman's
-    // authoring/guessing phases, puzzle turns are resolved directly by their screen.
-    setPuzzlePnpTurn: (state, action: PayloadAction<string>) => {
-      const { session } = state.pnp
-      if (session.players.some((player) => player.id === action.payload)) session.turnId = action.payload
+    // A puzzle game's Pass & Play turn, over: the seat's points added to its standing in that game's
+    // session (never Hangman's), and the seat noted as the last to play, for the next fair pick.
+    recordPuzzleTurn: (state, action: PayloadAction<{ game: PuzzleGameId; seatId: string; points: number }>) => {
+      const { game, seatId, points } = action.payload
+      if (!state.pnp.session.players.some((player) => player.id === seatId) || !Number.isInteger(points) || points < 0) return
+      const session = state.puzzleSessions[game] ?? { standings: {}, lastTurnId: null }
+      const standing = getPuzzleStanding(session, seatId)
+      session.standings[seatId] = { played: standing.played + 1, points: standing.points + points }
+      session.lastTurnId = seatId
+      state.puzzleSessions[game] = session
     },
-    recordPuzzlePnpResult: (state, action: PayloadAction<{ seatId: string; result: 'win' | 'loss' }>) => {
-      const { seatId, result } = action.payload
-      if (!state.pnp.session.players.some((player) => player.id === seatId)) return
-      const standing = getStanding(state.pnp.session, seatId)
-      state.pnp.session.standings[seatId] = { played: standing.played + 1, wins: standing.wins + (result === 'win' ? 1 : 0) }
-    },
-    startPuzzlePnpSession: (state) => {
-      clearStandings(state.pnp.session)
-      state.pnp.phase = null
+    // A puzzle game's New session: everyone's points in it start over, the first seat playing next.
+    clearPuzzleSession: (state, action: PayloadAction<PuzzleGameId>) => {
+      delete state.puzzleSessions[action.payload]
     },
     // A fresh, blank board for the next word. When the round on the board was decided (its result is
     // in the standings), whoever guessed it writes this one: the session moves around the table here, at
@@ -360,6 +365,13 @@ const roundSlice = createSlice({
       else if (resultIn || isPickOpen(pnp)) session.guesserId = pickFairGuesser(session, session.writerId)
       // One left can't write for anyone: back to the packs.
       if (session.players.length < MIN_WRITE_PLAYERS) session.source = 'packs'
+      // Their points leave with them in every puzzle game too, so a seat that later takes the same id
+      // starts with none, and the next pick's ties start from the first seat if they played last.
+      for (const puzzleSession of Object.values(state.puzzleSessions)) {
+        if (!puzzleSession) continue
+        delete puzzleSession.standings[removedId]
+        if (puzzleSession.lastTurnId === removedId) puzzleSession.lastTurnId = null
+      }
     },
     // The art is purely cosmetic, so a player's new pick applies to their own waiting solo round, and to
     // the Pass & Play word waiting for them to guess (from the hand-off on the board is the guesser's), as

@@ -1,7 +1,9 @@
+import { useAutoPaperTheme } from '@rific/auto-paper'
 import { Button } from '@rific/feedback-press'
 import { ConfirmDialog, CornerActionButtons } from '@tastic/hud/chrome'
 import { SettingsDialog } from '@tastic/shell'
-import { createContext, JSX, type ReactNode, useCallback, useContext, useEffect, useState } from 'react'
+import { useIsFocused } from 'expo-router'
+import { createContext, JSX, type ReactNode, type RefObject, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Portal, Text, useTheme } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -51,6 +53,68 @@ export const PuzzleSolvedCelebration = ({ message, onNext }: { message: string; 
 // Whether the frame's Settings sheet is open, so a board stops taking a computer's keys under it.
 const SettingsOpenContext = createContext(false)
 export const usePuzzleSettingsOpen = (): boolean => useContext(SettingsOpenContext)
+
+// A Pass & Play turn's clock (see PuzzlePnpRound), the line a board shows over itself while it's timed.
+export const PUZZLE_CLOCK_HEIGHT = 32
+const CLOCK_TICK_MS = 250
+// The clock is in the board's ink, and its last seconds in the danger color. Not the player's own color:
+// for a red player (Player 1's default) the warning wouldn't show.
+const CLOCK_WARNING_MS = 10_000
+
+// How long is left, whole seconds rounded up, so the clock reads 0:00 only once time is really up.
+export const formatClock = (ms: number): string => formatElapsed(Math.ceil(Math.max(0, ms) / 1000) * 1000)
+
+type PuzzleTurnClockProps = {
+  durationMs: number
+  // False once the turn is over another way (everything found), which stops the clock.
+  running: boolean
+  onTimeUp: () => void
+  // Kept up to date with the time left, for a turn that ends early to say how much it had to spare.
+  remainingRef?: RefObject<number>
+}
+
+// Counts a turn down and calls onTimeUp once, when it runs out. It waits while the Settings sheet is
+// open or the screen isn't the one showing, so a turn never loses time to either. Inside the board's
+// frame, which says when the sheet is open.
+export const PuzzleTurnClock = ({ durationMs, running, onTimeUp, remainingRef }: PuzzleTurnClockProps): JSX.Element => {
+  const { colors } = useAutoPaperTheme()
+  const settingsOpen = usePuzzleSettingsOpen()
+  const focused = useIsFocused()
+  const [remainingMs, setRemainingMs] = useState(durationMs)
+  const ticking = running && focused && !settingsOpen && remainingMs > 0
+  const onTimeUpRef = useRef(onTimeUp)
+  const firedRef = useRef(false)
+
+  useEffect(() => {
+    onTimeUpRef.current = onTimeUp
+  })
+
+  useEffect(() => {
+    if (!ticking) return
+    let last = Date.now()
+    const interval = setInterval(() => {
+      const now = Date.now()
+      const elapsed = now - last
+      last = now
+      setRemainingMs((current) => Math.max(0, current - elapsed))
+    }, CLOCK_TICK_MS)
+    return () => clearInterval(interval)
+  }, [ticking])
+
+  useEffect(() => {
+    if (remainingRef) remainingRef.current = remainingMs
+    if (remainingMs > 0 || !running || firedRef.current) return
+    firedRef.current = true
+    onTimeUpRef.current()
+  }, [remainingMs, running, remainingRef])
+
+  const seconds = Math.ceil(remainingMs / 1000)
+  return (
+    <Text testID='puzzle-turn-clock' variant='titleLarge' accessibilityLabel={seconds === 1 ? '1 second left' : `${seconds} seconds left`} style={[styles.clock, { color: remainingMs <= CLOCK_WARNING_MS ? colors.danger : colors.onSurface }]}>
+      {formatClock(remainingMs)}
+    </Text>
+  )
+}
 
 // The band the pills sit in under the corners (PuzzleInfoRow's hintSlot: 15 above, 38 tall, 4 below),
 // held open when there are no pills, so every board starts at the same place.
@@ -106,6 +170,7 @@ export const PuzzleUnavailable = ({ message }: { message: string }): JSX.Element
 }
 
 const styles = StyleSheet.create({
+  clock: { fontVariant: ['tabular-nums'], lineHeight: PUZZLE_CLOCK_HEIGHT, textAlign: 'center' },
   corners: { zIndex: 10 },
   empty: { alignItems: 'center', flex: 1, gap: 24, justifyContent: 'center', padding: 32 },
   emptyText: { textAlign: 'center' },

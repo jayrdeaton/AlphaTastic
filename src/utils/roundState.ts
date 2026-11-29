@@ -92,5 +92,6 @@ export const sanitizeRoundState = (value: unknown): RoundState => {
   const activeMode = isPlayMode(value.activeMode) ? value.activeMode : null
   // A game's door is its own unless another was saved with it.
   const activeDoor = activeMode ? (isPlayMode(value.activeDoor) ? value.activeDoor : activeMode) : null
-  return { solo, pnp, activeMode, activeDoor }
+  // The puzzle games' Pass & Play points are never saved (store.ts), so they always start empty.
+  return { solo, pnp, activeMode, activeDoor, puzzleSessions: {} }
 }

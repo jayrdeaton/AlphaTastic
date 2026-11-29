@@ -17,12 +17,13 @@ import round from './roundSlice'
 
 // The round is saved on every guess, so it persists under its own key rather than in the root entry:
 // a guess never rewrites the stats. Its migrate runs the sanitizer, so a corrupt slot falls back to an
-// empty round.
+// empty round. The puzzle games' Pass & Play points aren't saved, like their boards.
 const roundPersistConfig = {
   key: 'round',
   keyPrefix: STORAGE_PREFIX,
   storage: AsyncStorage,
   version: 3,
+  blacklist: ['puzzleSessions'],
   migrate: (state: PersistedState) => Promise.resolve(state ? ({ ...sanitizeRoundState(state), _persist: state._persist } as PersistedState) : state)
 }
 

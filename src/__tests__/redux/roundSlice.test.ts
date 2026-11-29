@@ -27,7 +27,8 @@ describe('roundSlice', () => {
       solo: {},
       pnp: { id: 0, puzzle: null, guessedLetters: [], hintRevealed: false, phase: null, session: createDefaultPnpSession() },
       activeMode: null,
-      activeDoor: null
+      activeDoor: null,
+      puzzleSessions: {}
     })
   })
 
@@ -797,6 +798,42 @@ describe('pack turns', () => {
     expect(session(reducer(next, roundActions.startPackTurn())).turnId).toBe('p1')
     // The rounds themselves stay in their players' slots.
     expect(selectSoloRound(next, BOB)).toEqual(selectSoloRound(before, BOB))
+  })
+})
+
+// Pass & Play in the puzzle games (Jay, 2026-11-29): points per turn, each game its own session at
+// Hangman's table, never touching Hangman's.
+describe('the puzzle games’ sessions', () => {
+  const record = (game: 'wordsearch' | 'jumble', seatId: string, points: number) => roundActions.recordPuzzleTurn({ game, seatId, points })
+
+  it("adds a turn's points to its seat in that game alone, leaving Hangman's session", () => {
+    const before = midGame()
+    const next = run([record('wordsearch', 'p2', 6), record('wordsearch', 'p2', 3), record('jumble', 'p1', 2)], before)
+
+    expect(next.puzzleSessions.wordsearch).toEqual({ standings: { p2: { played: 2, points: 9 } }, lastTurnId: 'p2' })
+    expect(next.puzzleSessions.jumble).toEqual({ standings: { p1: { played: 1, points: 2 } }, lastTurnId: 'p1' })
+    expect(next.pnp).toBe(before.pnp)
+    expect(next.solo).toBe(before.solo)
+  })
+
+  it("ignores a seat that isn't at the table, and points that aren't a whole number", () => {
+    const next = run([record('wordsearch', 'p9', 4), record('wordsearch', 'p1', -1), record('wordsearch', 'p1', 1.5)])
+
+    expect(next.puzzleSessions).toEqual({})
+  })
+
+  it("clears one game's points", () => {
+    const next = run([record('wordsearch', 'p1', 4), record('jumble', 'p1', 2), roundActions.clearPuzzleSession('wordsearch')])
+
+    expect(next.puzzleSessions).toEqual({ jumble: { standings: { p1: { played: 1, points: 2 } }, lastTurnId: 'p1' } })
+  })
+
+  it("forgets a seat's points in every game when it leaves, and the next seat to take its id starts with none", () => {
+    const left = run([roundActions.addPnpPlayer(), record('wordsearch', 'p2', 4), record('wordsearch', 'p1', 1), record('jumble', 'p2', 2), roundActions.removePnpPlayer('p2')])
+
+    expect(left.puzzleSessions.wordsearch).toEqual({ standings: { p1: { played: 1, points: 1 } }, lastTurnId: 'p1' })
+    expect(left.puzzleSessions.jumble).toEqual({ standings: {}, lastTurnId: null })
+    expect(run([roundActions.addPnpPlayer()], left).puzzleSessions.jumble?.standings.p2).toBeUndefined()
   })
 })
 

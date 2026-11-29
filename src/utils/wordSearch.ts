@@ -1,6 +1,6 @@
 import type { Puzzle } from '@/types/puzzle'
 import { BLOCKED_WORDS } from '@/utils/blockedWords'
-import type { WordSearchOptions } from '@/utils/puzzleOptions'
+import type { PuzzleShape, WordSearchOptions } from '@/utils/puzzleOptions'
 
 import { normalizePhrase } from './normalizePhrase'
 import { drawFromPacks } from './packDraw'
@@ -36,9 +36,9 @@ const DIRECTIONS: Record<WordSearchOptions['directions'], { directions: readonly
   backward: { directions: ALL_DIRECTIONS, summary: 'in every direction, backward too' }
 }
 
-export const wordSearchRulesFor = (options: WordSearchOptions): WordSearchRules => ({ ...GRIDS[options.grid], directions: DIRECTIONS[options.directions].directions })
+export const wordSearchRulesFor = (options: PuzzleShape<WordSearchOptions>): WordSearchRules => ({ ...GRIDS[options.grid], directions: DIRECTIONS[options.directions].directions })
 
-export const describeWordSearch = (options: WordSearchOptions): string => {
+export const describeWordSearch = (options: PuzzleShape<WordSearchOptions>): string => {
   const { size, wordCount } = GRIDS[options.grid]
   return `${wordCount} words on a ${size} by ${size} grid, ${DIRECTIONS[options.directions].summary}`
 }
@@ -181,7 +181,7 @@ export const buildWordSearch = (entries: readonly WordSearchEntry[], rules: Word
 }
 
 // One grid from one of the selected packs, so its words share a theme. Null when none can fill one.
-export const drawWordSearch = (packKeys: readonly string[], options: WordSearchOptions, rng: Rng = Math.random): WordSearchBoard | null => {
+export const drawWordSearch = (packKeys: readonly string[], options: PuzzleShape<WordSearchOptions>, rng: Rng = Math.random): WordSearchBoard | null => {
   const rules = wordSearchRulesFor(options)
   return drawFromPacks(
     packKeys,

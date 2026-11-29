@@ -17,6 +17,7 @@ import { DEFAULT_HARMONY, type PlayerTheme, resolvePlayerTheme } from '@/redux/p
 import type { RootState } from '@/redux/store'
 import { playerKeyFor } from '@/utils/players'
 import { getStanding, MIN_PNP_PLAYERS, type PnpPlayer, type PnpStanding, seatPlayer } from '@/utils/pnpSession'
+import { formatPoints } from '@/utils/puzzleSession'
 
 import { useLoadoutMotion, useLoadoutPopoverHost } from './LoadoutShell'
 import { PlayerPicker } from './PlayerPicker'
@@ -79,8 +80,10 @@ type SeatProps = {
   removable: boolean
   // Whether this seat's remove confirm is open.
   confirming: boolean
-  // The seat's standing this session, once a round has been decided (null before).
+  // The seat's standing this session, once a round has been decided (null before), or, on a puzzle
+  // game's page, its points there (null for Hangman's).
   standing: PnpStanding | null
+  points: number | null
   takenIds: readonly string[]
   onFocus: (seatId: string) => void
   onPick: (seatId: string, profile: Profile | null) => void
@@ -108,7 +111,7 @@ type SeatProps = {
 //
 // Held still for a moment, any seat lifts to be dragged into a new place (see LIFT_MS): the whole pill is
 // the drag handle.
-const Seat = memo(({ seat, focused, ringed, removable, confirming, standing, takenIds, onFocus, onPick, onRemove, pressBlocked }: SeatProps): JSX.Element => {
+const Seat = memo(({ seat, focused, ringed, removable, confirming, standing, points, takenIds, onFocus, onPick, onRemove, pressBlocked }: SeatProps): JSX.Element => {
   const theme = useTheme()
   const host = useLoadoutPopoverHost()
   const motion = useLoadoutMotion()
@@ -156,10 +159,10 @@ const Seat = memo(({ seat, focused, ringed, removable, confirming, standing, tak
         <View style={[styles.ring, ringed && { borderColor: theme.colors.primary }]}>
           <PlayerPicker host={seatHost} idPrefix={idPrefix} selectedId={profile?.id ?? null} takenIds={takenIds} guestLabel={seat.name} onSelect={handleSelect} colors={colors} />
         </View>
-        {standing ? (
+        {standing || points !== null ? (
           <Animated.View entering={markEntering} exiting={markExiting} pointerEvents='none' style={[styles.badge, { backgroundColor: ink }]}>
-            <Text variant='labelSmall' accessibilityLabel={`${name}: ${standing.wins} of ${standing.played} solved`} style={[styles.badgeText, { color: inkFor(!theme.dark) }]}>
-              {`${standing.wins}/${standing.played}`}
+            <Text variant='labelSmall' accessibilityLabel={points !== null ? `${name}: ${formatPoints(points)}` : `${name}: ${standing?.wins} of ${standing?.played} solved`} style={[styles.badgeText, { color: inkFor(!theme.dark) }]}>
+              {points !== null ? `${points}` : `${standing?.wins}/${standing?.played}`}
             </Text>
           </Animated.View>
         ) : null}
@@ -183,6 +186,9 @@ export type SeatsRowProps = {
   standings: Record<string, PnpStanding>
   // Whether a round has been decided this session: then every seat shows its standing.
   showStandings: boolean
+  // A puzzle game's page: each seat's points in that game this session, shown in place of a standing
+  // (utils/puzzleSession.ts).
+  points?: Record<string, number>
   onFocus: (seatId: string) => void
   onPick: (seatId: string, profile: Profile | null) => void
   onRemove: (seatId: string) => void
@@ -201,7 +207,7 @@ export type SeatsRowProps = {
 // way. Add player isn't here: it's in the corners' strip, between Home and the cog (see LoadoutScreen's
 // AddPlayerButton), where it never moves as seats come and go. The page lifts the row over its press
 // away catcher while one of the seats' pickers is open (see LoadoutScreen's PageGroup).
-export const SeatsRow = memo(({ players, focusedId, standings, showStandings, onFocus, onPick, onRemove, onReorder, removingId = null, onNewSession }: SeatsRowProps): JSX.Element => {
+export const SeatsRow = memo(({ players, focusedId, standings, showStandings, points, onFocus, onPick, onRemove, onReorder, removingId = null, onNewSession }: SeatsRowProps): JSX.Element => {
   const theme = useTheme()
   const ink = inkFor(theme.dark)
   const { close: closePopover, openId } = useLoadoutPopoverHost()
@@ -245,7 +251,7 @@ export const SeatsRow = memo(({ players, focusedId, standings, showStandings, on
         <Sortable.Flex customHandle sortEnabled={players.length > 1} width='fill' alignContent='center' alignItems='center' justifyContent='center' columnGap={10} rowGap={12} dragActivationDelay={LIFT_MS} dropAnimationDuration={REFLOW_MS} activeItemScale={1.08} inactiveItemOpacity={1} autoScrollEnabled={false} stackingOrder='desc' itemEntering={motion ? SEAT_ENTERING : null} itemExiting={motion ? SEAT_EXITING : null} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
           {players.map((seat) => (
             <View key={seat.id} testID={`seat-slot-${seat.id}`} style={styles.slot}>
-              <Seat seat={seat} focused={seat.id === focusedId} ringed={players.length > 1 && seat.id === focusedId} removable={canRemove} confirming={seat.id === removingId} standing={showStandings ? getStanding({ standings }, seat.id) : null} takenIds={takenIds} onFocus={onFocus} onPick={onPick} onRemove={onRemove} pressBlocked={pressBlocked} />
+              <Seat seat={seat} focused={seat.id === focusedId} ringed={players.length > 1 && seat.id === focusedId} removable={canRemove} confirming={seat.id === removingId} standing={showStandings && !points ? getStanding({ standings }, seat.id) : null} points={showStandings && points ? (points[seat.id] ?? 0) : null} takenIds={takenIds} onFocus={onFocus} onPick={onPick} onRemove={onRemove} pressBlocked={pressBlocked} />
             </View>
           ))}
           {onNewSession ? (

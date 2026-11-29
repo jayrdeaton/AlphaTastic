@@ -14,6 +14,7 @@
     "fingerprint:compare": "eas fingerprint:compare",
     "fix": "expo lint . --fix",
     "font": "node scripts/buildTitleFont.mjs",
+    "icons": "swift scripts/buildIcons.swift",
     "ios": "expo run:ios",
     "ios:device": "expo run:ios --device",
     "lint": "expo lint .",
