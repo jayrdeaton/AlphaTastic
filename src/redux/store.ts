@@ -10,6 +10,7 @@ import { sanitizeRoundState } from '@/utils/roundState'
 
 import achievements from './achievementsSlice'
 import activePlayer from './activePlayerSlice'
+import { guide } from './guideSlice'
 import playerSettings from './playerSettingsSlice'
 import playerTheme from './playerThemeSlice'
 import { guestSeatsPruned, isRootRehydrate, pruneLeftGuestSeats, sanitizeProfiles } from './rehydrate'
@@ -37,6 +38,8 @@ const withPruning =
 const packReducers = {
   achievements,
   activePlayer: withPruning('activePlayer', activePlayer),
+  // Which version of the pack's How to Play cards this device has seen (guideSlice.ts).
+  guide: guide.reducer,
   playerSettings: withPruning('playerSettings', playerSettings),
   playerTheme: withPruning('playerTheme', playerTheme),
   round: persistReducer(roundPersistConfig, round)

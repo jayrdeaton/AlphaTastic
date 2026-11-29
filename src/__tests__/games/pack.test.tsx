@@ -20,6 +20,17 @@ describe('the pack', () => {
     setLiveTheme(DEFAULT_THEME)
   })
 
+  // How to Play (2026-11-29): the pack's own cards on Home's first launch and from its Settings, and a
+  // rules sheet for each game, from its tile's rules button.
+  it('teaches itself with How to Play cards, and each game with a rules sheet', () => {
+    expect(pack.guide?.version).toBe(1)
+    expect(pack.guide?.getSteps({ touch: true })).toHaveLength(3)
+    expect(pack.guide?.selectVersionSeen(store.getState())).toBe(0)
+    store.dispatch(pack.guide!.markSeen(1) as Parameters<typeof store.dispatch>[0])
+    expect(pack.guide?.selectVersionSeen(store.getState())).toBe(1)
+    for (const game of games) expect(game.Rules).toEqual(expect.any(Function))
+  })
+
   it('is AlphaTastic, with no player picker on Home', () => {
     expect(pack).toMatchObject({ name: 'AlphaTastic', wordmark: ['Alpha', 'Tastic'], colorCaption: 'AlphaTastic only', homePlayerPicker: false, edgeGuard: false })
   })

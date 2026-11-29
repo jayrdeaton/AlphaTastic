@@ -7,8 +7,11 @@ import { Portal, useTheme } from 'react-native-paper'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import type { GameId } from '@/constants/games'
 import { safeBack } from '@/utils/navigation'
 import { gameShell } from '@/utils/webLayout'
+
+import { RulesSheet } from './RulesSheet'
 
 // The corners' strip: 8pt in, a 40pt button with Paper's 6pt margin, 8pt out (the 56pt back arrow leaves
 // above its hero too). The body starts under it.
@@ -65,6 +68,8 @@ export type LoadoutShellProps = {
   // height (the Pass & Play page's Add player): it stays put however the page below it changes. It's
   // inside the page's popover host, so it can close an open popover first, as the cog does.
   centerAction?: ReactNode
+  // The game this page sets up: Settings gets a How to Play row, opening its rules sheet (RulesSheet).
+  game?: GameId
 }
 
 // The loadout's frame (see LoadoutScreen): the corners, the body under them, Android back, the page's
@@ -75,11 +80,12 @@ export type LoadoutShellProps = {
 // Solitaire's, and CardTastic went back to arrows while still reopening into a game left open), the
 // Settings cog top-right. The body starts below the corners and runs
 // down to the bottom safe area.
-export const LoadoutShell = ({ children, closeOverlay, closeAllOverlays, overlays, centerAction }: LoadoutShellProps): JSX.Element => {
+export const LoadoutShell = ({ children, closeOverlay, closeAllOverlays, overlays, centerAction, game }: LoadoutShellProps): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const covered = !useIsFocused() || settingsOpen
+  const [rulesOpen, setRulesOpen] = useState(false)
+  const covered = !useIsFocused() || settingsOpen || rulesOpen
   // usePopoverHost hands back a new object every render; the context only changes with what's open.
   const { openId, toggle, close: closePopover } = usePopoverHost()
   const popoverHost = useMemo(() => ({ openId, toggle, close: closePopover }), [openId, toggle, closePopover])
@@ -155,7 +161,9 @@ export const LoadoutShell = ({ children, closeOverlay, closeAllOverlays, overlay
       </View>
       {overlays}
       {/* showProfile: Settings' Profile row, the active profile's Edit Profile (or Profiles for a guest), as on Home (ShellSeatOne). */}
-      <SettingsDialog visible={settingsOpen} onDismiss={() => setSettingsOpen(false)} showProfile />
+      {/* Settings closes itself before its How to Play row opens the rules (hud's BaseSettingsDialog). */}
+      <SettingsDialog visible={settingsOpen} onDismiss={() => setSettingsOpen(false)} onShowHowToPlay={game ? () => setRulesOpen(true) : undefined} showProfile />
+      {game ? <RulesSheet game={game} visible={rulesOpen} onDismiss={() => setRulesOpen(false)} /> : null}
     </Portal.Host>
   )
 }

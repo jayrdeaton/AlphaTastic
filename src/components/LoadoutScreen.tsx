@@ -10,6 +10,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 
+import { HANGMAN_GAME_ID } from '@/constants/games'
 import { REFLOW_EASING, REFLOW_MS, SOURCE_FADE_MS } from '@/constants/loadoutMotion'
 import { actionType, labelType } from '@/constants/typography'
 import { useActivePlayer } from '@/hooks/useActivePlayer'
@@ -724,6 +725,7 @@ export const LoadoutScreen = (): JSX.Element => {
 
   return (
     <LoadoutShell
+      game={HANGMAN_GAME_ID}
       closeOverlay={closeOverlay}
       closeAllOverlays={closeAllOverlays}
       centerAction={<AddPlayerButton disabled={players.length >= MAX_PNP_PLAYERS} onAdd={handleAdd} />}

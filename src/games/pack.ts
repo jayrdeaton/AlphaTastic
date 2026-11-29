@@ -1,4 +1,4 @@
-import type { PackDefinition } from '@tastic/shell'
+import type { PackDefinition, PackGuide } from '@tastic/shell'
 import type { Href } from 'expo-router'
 
 import { BoardBackground } from '@/components/BoardBackground'
@@ -7,11 +7,13 @@ import { PackHero } from '@/components/PackHero'
 import { PackProviders, PackToaster, useFeedbackSounds, useScreenOptions } from '@/components/PackRoot'
 import { SettingsSections } from '@/components/SettingsSections'
 import { HANGMAN_GAME_ID } from '@/constants/games'
+import { getGuideSteps } from '@/constants/guideSteps'
 import { release } from '@/constants/release'
 import { labelType, TITLE_FONTS, titleType } from '@/constants/typography'
 import { hangman } from '@/games/hangman'
 import { cryptogram, jumble, wordSearch } from '@/games/puzzleGames'
 import { useActivePlayer } from '@/hooks/useActivePlayer'
+import { guide, GUIDE_VERSION } from '@/redux/guideSlice'
 import { store, storeSource } from '@/redux/store'
 import { gameHref, loadoutHref } from '@/utils/navigation'
 
@@ -23,6 +25,15 @@ const resumeHref = (gameId: string): Href | null => {
   if (gameId !== HANGMAN_GAME_ID) return null
   const { activeMode, activeDoor } = store.getState().round
   return (activeMode ? gameHref(activeMode, activeDoor ?? activeMode) : loadoutHref()) as unknown as Href
+}
+
+// The pack's How to Play cards, teaching what every game shares (constants/guideSteps.tsx): Home shows
+// them at first launch and from its Settings. Each game's own rules are its rules sheet (RulesSheet).
+const packGuide: PackGuide = {
+  version: GUIDE_VERSION,
+  selectVersionSeen: guide.selectVersionSeen,
+  markSeen: guide.actions.markSeen,
+  getSteps: getGuideSteps
 }
 
 // The app as a @tastic/shell pack: Home (the hero and a card per game), stats, profiles, Settings and
@@ -56,5 +67,6 @@ export const pack: PackDefinition = {
   resetStats: statsReset,
   statsGameTitles: false,
   edgeGuard: false,
+  guide: packGuide,
   otaVersion: release.otaVersion
 }

@@ -110,6 +110,17 @@ describe('the setup pages', () => {
       })
     })
 
+    it("opens the game's rules from Settings' How to Play row", async () => {
+      const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
+
+      await fireEvent.press(screen.getByLabelText('Settings'))
+      await fireEvent.press(screen.getByText('How to Play'))
+
+      expect(screen.getByText('Unscramble the letters to spell an answer from one of your packs.')).toBeTruthy()
+      await fireEvent.press(screen.getByTestId('rules-done'))
+      expect(screen.queryByText('Unscramble the letters to spell an answer from one of your packs.')).toBeNull()
+    })
+
     it("saves a change as this player's, for this game alone", async () => {
       const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
 

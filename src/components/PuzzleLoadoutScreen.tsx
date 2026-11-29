@@ -232,7 +232,7 @@ export const PuzzleLoadoutScreen = ({ game }: { game: PuzzleGameId }): JSX.Eleme
   const handleReady = useCallback(() => router.push(puzzleGameHref(game, session.players.length > 1 ? 'pnp' : undefined)), [game, session.players.length])
 
   return (
-    <LoadoutShell closeOverlay={closeOverlay} closeAllOverlays={closePacks} centerAction={<IconButton icon='account-plus' iconColor={theme.colors.onSurface} size={24} onPress={handleAdd} disabled={session.players.length >= MAX_PNP_PLAYERS} hitSlop={4} accessibilityLabel='Add player' />} overlays={<PacksScreen ref={packsRef} visible={packsVisible} onDismiss={closePacks} selectedKeys={selectedPackKeys} onChangeSelectedKeys={setSelectedPackKeys} packsVersion={packsVersion} onPacksChanged={refreshCustomPacks} mode={mode} difficulty={difficulty} />}>
+    <LoadoutShell game={game} closeOverlay={closeOverlay} closeAllOverlays={closePacks} centerAction={<IconButton icon='account-plus' iconColor={theme.colors.onSurface} size={24} onPress={handleAdd} disabled={session.players.length >= MAX_PNP_PLAYERS} hitSlop={4} accessibilityLabel='Add player' />} overlays={<PacksScreen ref={packsRef} visible={packsVisible} onDismiss={closePacks} selectedKeys={selectedPackKeys} onChangeSelectedKeys={setSelectedPackKeys} packsVersion={packsVersion} onPacksChanged={refreshCustomPacks} mode={mode} difficulty={difficulty} />}>
       <PuzzleLoadoutPage game={game} onOpenPacks={openPacks} coveredPacks={packs} onReady={handleReady} />
     </LoadoutShell>
   )
