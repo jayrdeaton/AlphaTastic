@@ -1,21 +1,39 @@
 import type { GuideStep } from '@tastic/hud/guide'
 
-import { GuideGames, GuidePacks, GuidePlayers } from '@/components/GuideArt'
+import { GuideCode, GuideDirections, GuideGrid, GuideGuess, GuideHelp, GuideMisses, GuidePlayers, GuideScramble, GuideWriteIn } from '@/components/GuideArt'
 
-// The pack's How to Play cards (the shell's PackGuide): shown on Home's first launch, never while a cold
-// launch resumes a game, and from Home's Settings. They teach what every game shares; each game's own
-// rules are its rules sheet (constants/gameRules.ts), from its tile's rules button. Every sentence is
-// true in all four games:
-// - Four Games: one player's packs are every game's (usePackSelection; Hangman's draws and the puzzle
-//   games' packDraw.ts read the same selection).
-// - Your Packs: every setup page has the packs card, which opens Choose Packs; Movies and Dinosaurs
-//   are built-in packs. A Write-In word isn't from a pack, so the body says puzzles, not every puzzle.
-// - Play Together: Add player sits at the top of every setup page (LoadoutShell's centerAction).
-// CardTastic's copy rules: Title Case titles, bodies short enough for two lines on the narrowest card
-// (264pt of 14pt text on a 360pt phone), no questions, no filler, and never tap or click, so one set
-// of cards is right on a touch screen and at a computer.
-export const getGuideSteps = (_context: { touch: boolean }): GuideStep[] => [
-  { title: 'Four Games', body: 'Hangman, Word Search, Jumble and Cryptogram, from the same puzzle packs.', art: <GuideGames /> },
-  { title: 'Your Packs', body: 'Puzzles come from the packs you pick, from Movies to Dinosaurs.', art: <GuidePacks /> },
-  { title: 'Play Together', body: 'Add players at the top of a setup page, then pass the device around.', art: <GuidePlayers /> }
-]
+import { CRYPTOGRAM_GAME_ID, type GameId, HANGMAN_GAME_ID, JUMBLE_GAME_ID, WORD_SEARCH_GAME_ID } from './games'
+
+// Each game's own How to Play cards (Jay, 2026-11-30: one set per game, as in the other packs, not one
+// for all four): three cards, shown the first time its tile is picked (games/gameGuide.ts). Its rules in
+// full are its rules sheet (constants/gameRules.ts), from the tile's rules button. Every sentence has to
+// be true alone and at the table, whatever the settings, so each names what the code does:
+// - Hangman: a right letter fills every blank it's in; every art allows six wrong letters (each mode's
+//   maxMistakes), and the pips above the keyboard show them in every art, Letters Only included, where
+//   the drawing may be added to, wear away or not be there at all. At the table: turns from the packs,
+//   or Write-In.
+// - Word Search: a drag snaps to a straight line and reads from either end (wordSearch.ts). Straight is
+//   across and down; Directions adds diagonals, then every way, backward too (puzzleOptions.ts).
+// - Jumble: a tile goes into the first open space and a placed one goes back on a press (jumble.ts).
+//   Every round is from one pack, which Hint names. Reveal Letter is off during a Pass & Play turn.
+// - Cryptogram: no letter stands for itself (createCipher); writing a letter fills in every copy of the
+//   code letter (assignGuess).
+// - The puzzle games' Pass & Play: a race for points against the turn player's Timer (PuzzlePnpRound).
+// The fleet's copy rules: Title Case titles, bodies short enough for two lines on the narrowest card
+// (264pt of 14pt text on a 360pt phone), no questions, no filler, and tap only on a touch screen.
+type Input = { touch: boolean }
+
+const puzzleRace = (): GuideStep => ({ title: 'Pass & Play', body: 'Add players on the setup page, then take turns racing the clock for points.', art: <GuidePlayers /> })
+
+const STEPS: Record<GameId, (input: Input) => GuideStep[]> = {
+  [HANGMAN_GAME_ID]: ({ touch }) => [
+    { title: 'Guess the Word', body: `${touch ? 'Tap a letter' : 'Click a letter or type it'}. A right one fills in every blank it belongs in.`, art: <GuideGuess /> },
+    { title: 'Six Misses', body: 'Six wrong letters lose the round. The dots above the keyboard keep count.', art: <GuideMisses /> },
+    { title: 'Pass & Play', body: 'Add players on the setup page to take turns, or write words for each other.', art: <GuidePlayers /> }
+  ],
+  [WORD_SEARCH_GAME_ID]: () => [{ title: 'Find the Words', body: 'Drag from one end of a word to the other, in a straight line.', art: <GuideGrid /> }, { title: 'Which Way to Look', body: 'Words run across and down. Directions can add diagonal and backward ones.', art: <GuideDirections /> }, puzzleRace()],
+  [JUMBLE_GAME_ID]: ({ touch }) => [{ title: 'Spell the Answer', body: touch ? 'Tap letters to put them in order. Tap a placed one to take it back.' : 'Click or type letters in order. Click a placed one to take it back.', art: <GuideScramble /> }, { title: 'If You Get Stuck', body: "Hint shows the answer's pack. Playing alone, you also get Reveal Letter.", art: <GuideHelp /> }, puzzleRace()],
+  [CRYPTOGRAM_GAME_ID]: ({ touch }) => [{ title: 'Crack the Code', body: 'Every letter has been swapped for another, and none stands for itself.', art: <GuideCode /> }, { title: 'Write It In', body: touch ? 'Tap a code letter, then the letter it stands for. It fills in everywhere.' : 'Click a code letter, then type what it stands for. It fills in everywhere.', art: <GuideWriteIn /> }, puzzleRace()]
+}
+
+export const getGuideSteps = (game: GameId, input: Input): GuideStep[] => STEPS[game](input)

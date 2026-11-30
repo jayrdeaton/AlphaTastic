@@ -10,7 +10,7 @@ import { sanitizeRoundState } from '@/utils/roundState'
 
 import achievements from './achievementsSlice'
 import activePlayer from './activePlayerSlice'
-import { guide } from './guideSlice'
+import { guideReducers } from './guideSlice'
 import playerSettings from './playerSettingsSlice'
 import playerTheme from './playerThemeSlice'
 import puzzleStats from './puzzleStatsSlice'
@@ -39,8 +39,8 @@ const withPruning =
 const packReducers = {
   achievements,
   activePlayer: withPruning('activePlayer', activePlayer),
-  // Which version of the pack's How to Play cards this device has seen (guideSlice.ts).
-  guide: guide.reducer,
+  // Which version of each game's How to Play cards this device has seen (guideSlice.ts).
+  ...guideReducers,
   playerSettings: withPruning('playerSettings', playerSettings),
   playerTheme: withPruning('playerTheme', playerTheme),
   // The puzzle games' stats, per player (puzzleStatsSlice.ts).

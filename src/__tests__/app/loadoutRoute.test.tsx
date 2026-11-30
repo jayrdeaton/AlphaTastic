@@ -8,15 +8,20 @@ import { store } from '@/redux/store'
 
 let mockHangman = false
 let mockPuzzleGame: string | null = null
+let mockShowHowToPlay: (() => void) | undefined
+const mockOpenFor = jest.fn()
+jest.mock('@tastic/shell', () => ({ ...jest.requireActual('@tastic/shell'), useGameGuide: () => ({ openFor: mockOpenFor }) }))
 jest.mock('@/components/PuzzleLoadoutScreen', () => ({
-  PuzzleLoadoutScreen: ({ game }: { game: string }) => {
+  PuzzleLoadoutScreen: ({ game, onShowHowToPlay }: { game: string; onShowHowToPlay: () => void }) => {
     mockPuzzleGame = game
+    mockShowHowToPlay = onShowHowToPlay
     return null
   }
 }))
 jest.mock('@/components/LoadoutScreen', () => ({
-  LoadoutScreen: () => {
+  LoadoutScreen: ({ onShowHowToPlay }: { onShowHowToPlay: () => void }) => {
     mockHangman = true
+    mockShowHowToPlay = onShowHowToPlay
     return null
   }
 }))
@@ -34,6 +39,8 @@ describe('the setup route', () => {
   beforeEach(() => {
     mockHangman = false
     mockPuzzleGame = null
+    mockShowHowToPlay = undefined
+    mockOpenFor.mockClear()
   })
 
   // One page for any number of players (Jay, 2026-11-19): no mode to read or remember.
@@ -49,6 +56,13 @@ describe('the setup route', () => {
 
     expect(mockPuzzleGame).toBe(game)
     expect(mockHangman).toBe(false)
+  })
+
+  it.each([HANGMAN_GAME_ID, ...PUZZLE_GAME_IDS])('hands %s its own How to Play cards, for its Settings', async (game) => {
+    await renderRoute(game)
+    mockShowHowToPlay?.()
+
+    expect(mockOpenFor.mock.calls).toEqual([[game]])
   })
 
   it('sends an unknown game Home', async () => {

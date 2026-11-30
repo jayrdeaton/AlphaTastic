@@ -1,10 +1,10 @@
 import { CRYPTOGRAM_GAME_ID, type GameId, HANGMAN_GAME_ID, JUMBLE_GAME_ID, WORD_SEARCH_GAME_ID } from './games'
 
-// Each game's rules sheet (RulesSheet), from its tile's rules button on Home and Settings' How to Play row
-// on its setup page. Every line has to be true in the game as it plays, so each one names what the code
+// Each game's rules sheet (RulesSheet), from its tile's rules button on Home. Every line has to be true in the game as it plays, so each one names what the code
 // does:
-// - Hangman: every art allows six wrong letters (each mode's maxMistakes); a right letter fills every
-//   blank it's in; Hint holds the pack, then the clue (PuzzleInfoRow); a computer's keyboard types
+// - Hangman: every art allows six wrong letters (each mode's maxMistakes), counted by the pips above
+//   the keyboard, where the drawing may be added to, wear away (Candle) or not be there at all (Letters
+//   Only); a right letter fills every blank it's in; Hint holds the pack, then the clue (PuzzleInfoRow); a computer's keyboard types
 //   (Game's window listener). Pass & Play: pack turns (each player's own packs and difficulty) or
 //   Write-In, and the badges count words solved of words played (SeatsRow).
 // - Word Search: a drag snaps to one of eight lines and reads from either end (wordSearch.ts); the
@@ -31,7 +31,7 @@ const NO_REVEAL = 'Reveal Letter is off during a turn.'
 const RULES: Record<GameId, (input: Input) => GameRules> = {
   [HANGMAN_GAME_ID]: (input) => ({
     title: 'Hangman',
-    rules: [`Guess the hidden word or phrase one letter at a time: ${tap(input)} a letter on the keyboard${input.atComputer ? ', or type it' : ''}.`, 'A right letter fills in every blank it belongs in. A wrong one adds to the drawing.', 'Fill in every letter to win. Six wrong letters finish the drawing, and the round is lost.', "Hint shows the puzzle's pack, and its clue when it has one.", 'On the setup page, Difficulty picks how hard the puzzles are, and the art row picks the drawing.'],
+    rules: [`Guess the hidden word or phrase one letter at a time: ${tap(input)} a letter on the keyboard${input.atComputer ? ', or type it' : ''}.`, 'A right letter fills in every blank it belongs in. A wrong one fills a dot above the keyboard.', 'Fill in every letter to win. Six wrong letters lose the round.', "Hint shows the puzzle's pack, and its clue when it has one.", 'On the setup page, Difficulty picks how hard the puzzles are, and the art row picks the drawing.'],
     passAndPlay: ['Add players at the top of the setup page to take turns on one device.', 'Play from the packs, each player from their own packs and difficulty, or switch to Write-In and write words for each other to guess.', 'The badges count words solved out of words played.']
   }),
   [WORD_SEARCH_GAME_ID]: () => ({

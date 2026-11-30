@@ -26,7 +26,7 @@ const Rules = ({ lines, color }: { lines: string[]; color: string }): JSX.Elemen
 )
 
 // A game's rules: a bulleted list, then how it plays in Pass & Play, from its tile's rules button on Home
-// (GameDefinition.Rules) and Settings' How to Play row on its setup page. CardTastic's rules sheet, built
+// (GameDefinition.Rules). CardTastic's rules sheet, built
 // from the fleet's dialog parts (hud's backdrop, card and header, the single-button row), so it matches
 // Settings and every confirm. A long list scrolls inside the card, Done pinned below it; a tap outside
 // the card or Android back closes it, as Settings does. Worded for the device: tap on a touch screen,

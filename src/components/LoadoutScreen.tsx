@@ -10,7 +10,6 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 
-import { HANGMAN_GAME_ID } from '@/constants/games'
 import { REFLOW_EASING, REFLOW_MS, SOURCE_FADE_MS } from '@/constants/loadoutMotion'
 import { actionType, labelType } from '@/constants/typography'
 import { useActivePlayer } from '@/hooks/useActivePlayer'
@@ -423,7 +422,7 @@ export const useSelectedPacks = (selectedPackKeys: string[], unlockMap: ReturnTy
 // utils/packTurns.ts); writing goes back to the session under way (a round played, a word handed off or
 // half typed) or starts one, the first seat writing. The page is one group centered under the corners,
 // and scrolls only once it outgrows the room.
-export const LoadoutScreen = (): JSX.Element => {
+export const LoadoutScreen = ({ onShowHowToPlay }: { onShowHowToPlay?: () => void }): JSX.Element => {
   const dispatch = useDispatch()
   const store = useStore<RootState>()
   const insets = useSafeAreaInsets()
@@ -725,7 +724,7 @@ export const LoadoutScreen = (): JSX.Element => {
 
   return (
     <LoadoutShell
-      game={HANGMAN_GAME_ID}
+      onShowHowToPlay={onShowHowToPlay}
       closeOverlay={closeOverlay}
       closeAllOverlays={closeAllOverlays}
       centerAction={<AddPlayerButton disabled={players.length >= MAX_PNP_PLAYERS} onAdd={handleAdd} />}

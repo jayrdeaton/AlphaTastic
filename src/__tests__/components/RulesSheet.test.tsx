@@ -24,7 +24,7 @@ describe('RulesSheet', () => {
     const screen = await renderSheet(HANGMAN_GAME_ID)
 
     expect(screen.getByText('Hangman')).toBeTruthy()
-    expect(screen.getByText('Fill in every letter to win. Six wrong letters finish the drawing, and the round is lost.')).toBeTruthy()
+    expect(screen.getByText('Fill in every letter to win. Six wrong letters lose the round.')).toBeTruthy()
     expect(screen.getByRole('header', { name: 'Pass & Play' })).toBeTruthy()
     expect(screen.getByText('The badges count words solved out of words played.')).toBeTruthy()
   })

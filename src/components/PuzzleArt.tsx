@@ -44,14 +44,14 @@ const CODE: [string, string | null][] = [
   ['K', null]
 ]
 
-// SECRET in code, partly cracked.
-const CryptogramArt = ({ width, height }: { width: number; height: number }): JSX.Element => {
+// SECRET in code, partly cracked. A How to Play card draws it with other letters written in (GuideArt).
+export const CryptogramArt = ({ width, height, code = CODE, picked = 'J' }: { width: number; height: number; code?: [string, string | null][]; picked?: string }): JSX.Element => {
   const { colors } = useTheme()
   const size = Math.floor(Math.min((width - GAP * 5) / 6, height / 1.7))
   return (
     <View style={[styles.row, styles.art]}>
-      {CODE.map(([cipher, guess], i) => (
-        <View key={i} style={[styles.code, { width: size }, cipher === 'J' && { backgroundColor: colors.primaryContainer }]}>
+      {code.map(([cipher, guess], i) => (
+        <View key={i} style={[styles.code, { width: size }, cipher === picked && { backgroundColor: colors.primaryContainer }]}>
           <View style={[styles.guess, { width: size, height: size, borderBottomColor: colors.outline }]}>{guess ? <SketchGlyph letter={guess} size={size} color={colors.onSurface} /> : null}</View>
           <Text style={{ color: colors.onSurfaceVariant, fontSize: Math.max(9, size * 0.36), lineHeight: Math.max(11, size * 0.46) }}>{cipher}</Text>
         </View>

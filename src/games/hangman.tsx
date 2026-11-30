@@ -1,5 +1,5 @@
 import { useKeepAwake } from '@rific/core'
-import { type GuidelessGameDefinition } from '@tastic/shell'
+import { type GameDefinition } from '@tastic/shell'
 import { useLocalSearchParams } from 'expo-router'
 import { JSX } from 'react'
 
@@ -9,6 +9,7 @@ import { gameRules } from '@/components/RulesSheet'
 import { HANGMAN_GAME_ID } from '@/constants/games'
 import { parsePlayMode } from '@/utils/navigation'
 
+import { gameGuide } from './gameGuide'
 import { HangmanPreview } from './hangmanPreview'
 import { OWN_LOADOUT } from './ownLoadout'
 
@@ -23,7 +24,7 @@ const HangmanPlayScreen = (): JSX.Element => {
   return <GameScreen key={`${mode}:${door}`} mode={mode} door={door} />
 }
 
-export const hangman: GuidelessGameDefinition = {
+export const hangman: GameDefinition = {
   id: HANGMAN_GAME_ID,
   title: 'Hangman',
   blurb: 'Guess the word before the drawing is finished.',
@@ -35,6 +36,7 @@ export const hangman: GuidelessGameDefinition = {
   resumable: true,
   keepStatusBar: true,
   StatsSections: HangmanStatsSections,
-  // Its tile's rules button, and Settings' How to Play row on its setup page.
-  Rules: gameRules(HANGMAN_GAME_ID)
+  // Its tile's rules button.
+  Rules: gameRules(HANGMAN_GAME_ID),
+  guide: gameGuide(HANGMAN_GAME_ID)
 }

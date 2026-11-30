@@ -97,14 +97,15 @@ describe('store', () => {
     expect(round.migrate).toEqual(expect.any(Function))
   })
 
-  // Like the puzzle games' boards, their Pass & Play points aren't saved: a relaunch starts them over.
-  // Saved in the root blob with every other per-player slice: How to Play's seen version and the
-  // puzzle games' stats.
-  it("saves How to Play's seen version and the puzzle games' stats", () => {
-    expect(persistConfig('root').blacklist).not.toContain('guide')
-    expect(persistConfig('root').blacklist).not.toContain('puzzleStats')
+  // Saved in the root blob with every other per-player slice: each game's How to Play seen version and
+  // the puzzle games' stats.
+  it("saves each game's How to Play seen version and the puzzle games' stats", () => {
+    const saved = ['hangmanGuide', 'wordSearchGuide', 'jumbleGuide', 'cryptogramGuide', 'puzzleStats']
+    expect(Object.keys(store.getState())).toEqual(expect.arrayContaining(saved))
+    for (const key of saved) expect(persistConfig('root').blacklist).not.toContain(key)
   })
 
+  // Like the puzzle games' boards, their Pass & Play points aren't saved: a relaunch starts them over.
   it("leaves the puzzle games' Pass & Play points out of the saved round", () => {
     expect(persistConfig('round').blacklist).toEqual(['puzzleSessions'])
   })

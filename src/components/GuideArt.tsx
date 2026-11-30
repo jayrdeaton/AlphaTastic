@@ -1,98 +1,197 @@
 import { defaultColors, useAutoPaperTheme } from '@rific/auto-paper'
-import { PREVIEW_ASPECT } from '@tastic/shell'
-import { JSX, useState } from 'react'
-import { type LayoutChangeEvent, StyleSheet, View } from 'react-native'
+import { getGuideCardSize } from '@tastic/hud/guide'
+import { JSX, type ReactNode } from 'react'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Icon, Text, useTheme } from 'react-native-paper'
 
-import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID, WORD_SEARCH_GAME_ID } from '@/constants/games'
-import { labelType } from '@/constants/typography'
+import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID } from '@/constants/games'
+import { keyType } from '@/constants/typography'
 import { HangmanPreview } from '@/games/hangmanPreview'
-import { packGroupColors, packGroupIcon } from '@/utils/packGroupStyle'
 
-import { PuzzleGameArt } from './PuzzleArt'
+import { CryptogramArt, PuzzleGameArt } from './PuzzleArt'
+import { SketchGlyph } from './SketchGlyph'
+import { WordSearchArt } from './WordSearchGrid'
 
-// The art over the pack's How to Play cards (constants/guideSteps.tsx). hud's card gives each a box the
+// The art over each game's How to Play cards (constants/guideSteps.tsx). hud's card gives each a box the
 // card's width and 132pt tall (88 in a short window), and the narrowest card is 264pt wide, on a 360pt
 // phone. Decorative: a screen reader reads the card's title and body.
-//
-// The games are their Home pictures at the size Home's rows draw them (the shell's 92pt, at its
-// PREVIEW_ASPECT: the puzzle games' pictures are laid out for that shape and don't shrink below it), two
-// by two, scaled down to fit a compact card's box.
-const PREVIEW_WIDTH = 92
-const PREVIEW_HEIGHT = Math.round(PREVIEW_WIDTH / PREVIEW_ASPECT)
-const GRID_GAP = 10
-const GRID_HEIGHT = PREVIEW_HEIGHT * 2 + GRID_GAP
-const BADGE = 52
+const ART_WIDTH = 220
+const CELL = 28
+const KEY = 34
 const PLAYER = 44
+const PIPS = 6
 const swatch = (label: string): string => defaultColors.find((color) => color.label === label)?.value ?? defaultColors[0].value
 
-// The four games, as their Home cards show them, in the order the card names them.
-export const GuideGames = (): JSX.Element => {
-  const [boxHeight, setBoxHeight] = useState<number | null>(null)
-  const scale = boxHeight === null ? 1 : Math.min(1, (boxHeight - 8) / GRID_HEIGHT)
-  const handleLayout = ({ nativeEvent: { layout } }: LayoutChangeEvent) => setBoxHeight(layout.height)
+// The box's height, less a little air.
+const useArtHeight = (): number => {
+  const { width, height } = useWindowDimensions()
+  return getGuideCardSize(width, height).artHeight - 8
+}
+
+const Art = ({ children, gap = 12 }: { children: ReactNode; gap?: number }): JSX.Element => (
+  <View style={[styles.art, { gap }]} accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
+    {children}
+  </View>
+)
+
+// One of the keyboard's keys.
+const Key = ({ letter }: { letter: string }): JSX.Element => {
+  const { colors } = useAutoPaperTheme()
   return (
-    <View testID='guide-games' style={styles.fill} onLayout={handleLayout} accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
-      <View style={[styles.grid, { transform: [{ scale }] }]}>
-        <View style={styles.gridRow}>
-          <HangmanPreview width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} />
-          <PuzzleGameArt game={WORD_SEARCH_GAME_ID} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} />
-        </View>
-        <View style={styles.gridRow}>
-          <PuzzleGameArt game={JUMBLE_GAME_ID} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} />
-          <PuzzleGameArt game={CRYPTOGRAM_GAME_ID} width={PREVIEW_WIDTH} height={PREVIEW_HEIGHT} />
-        </View>
-      </View>
+    <View style={[styles.key, { backgroundColor: colors.primary }]}>
+      <Text style={[keyType, { color: colors.onPrimary }]}>{letter}</Text>
     </View>
   )
 }
 
-// Three of the packs' categories, badged as Choose Packs shows them.
-export const GuidePacks = (): JSX.Element => {
-  const theme = useTheme()
+// Hangman: an A guessed in BANANA, in every blank it belongs in.
+export const GuideGuess = (): JSX.Element => {
+  const { colors } = useTheme()
   return (
-    <View style={styles.row} accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
-      {['Media', 'Nature', 'Sports'].map((group) => {
-        const { container, onContainer } = packGroupColors(group, theme)
-        return (
-          <View key={group} style={styles.pack}>
-            <View style={[styles.badge, { backgroundColor: container }]}>
-              <Icon source={packGroupIcon(group)} size={28} color={onContainer} />
-            </View>
-            <Text style={[labelType, styles.caption, { color: theme.colors.onSurfaceVariant }]}>{group}</Text>
+    <Art>
+      <View style={styles.row}>
+        {[...' A A A'].map((letter, i) => (
+          <View key={i} style={[styles.blank, { borderBottomColor: colors.onSurface }]}>
+            {letter === ' ' ? null : <SketchGlyph letter={letter} size={CELL} color={colors.primary} />}
           </View>
-        )
-      })}
-    </View>
+        ))}
+      </View>
+      <Key letter='A' />
+    </Art>
   )
 }
 
-// A table of three guests in the colors the first three seats start on (utils/guestSeats.ts), and Add
-// player.
+// Hangman: the drawing finished, over its six pips (Game's pipRow).
+export const GuideMisses = (): JSX.Element => {
+  const { colors } = useTheme()
+  const height = useArtHeight() - 20
+  return (
+    <Art gap={8}>
+      <HangmanPreview width={height} height={height} />
+      <View style={styles.row}>
+        {Array.from({ length: PIPS }, (_, i) => (
+          <View key={i} style={[styles.pip, { backgroundColor: colors.secondary }]} />
+        ))}
+      </View>
+    </Art>
+  )
+}
+
+// Word Search: the top of a grid with words found in it.
+const GRID_ROWS = 5
+export const GuideGrid = (): JSX.Element => (
+  <Art>
+    <WordSearchArt rows={GRID_ROWS} cellSize={Math.floor(useArtHeight() / GRID_ROWS)} />
+  </Art>
+)
+
+// Word Search: the eight ways a word can run, with the two that are always there in full.
+const DIRECTIONS: (string | null)[][] = [
+  ['arrow-top-left', 'arrow-up', 'arrow-top-right'],
+  ['arrow-left', null, 'arrow-right'],
+  ['arrow-bottom-left', 'arrow-down', 'arrow-bottom-right']
+]
+const ALWAYS = ['arrow-right', 'arrow-down']
+export const GuideDirections = (): JSX.Element => {
+  const { colors } = useTheme()
+  const cell = Math.floor(useArtHeight() / DIRECTIONS.length)
+  return (
+    <Art gap={0}>
+      {DIRECTIONS.map((row, i) => (
+        <View key={i} style={styles.directions}>
+          {row.map((icon, j) => (
+            <View key={j} style={[styles.direction, { height: cell, width: cell }, icon !== null && !ALWAYS.includes(icon) && styles.faded]}>
+              {icon === null ? null : <Icon source={icon} size={Math.round(cell * 0.75)} color={ALWAYS.includes(icon) ? colors.primary : colors.onSurface} />}
+            </View>
+          ))}
+        </View>
+      ))}
+    </Art>
+  )
+}
+
+// Jumble: its own picture, half solved.
+export const GuideScramble = (): JSX.Element => (
+  <Art>
+    <PuzzleGameArt game={JUMBLE_GAME_ID} width={ART_WIDTH} height={useArtHeight()} />
+  </Art>
+)
+
+// Jumble: its Hint pill (PuzzleInfoRow's) over its Reveal Letter button.
+export const GuideHelp = (): JSX.Element => {
+  const { colors } = useTheme()
+  return (
+    <Art gap={10}>
+      <View style={[styles.pill, { backgroundColor: colors.tertiary }]}>
+        <Icon source='lightbulb-outline' size={15} color={colors.onTertiary} />
+        <Text style={[styles.hint, { color: colors.onTertiary }]}>Hint</Text>
+      </View>
+      <View style={[styles.pill, styles.button, { borderColor: colors.outline }]}>
+        <Icon source='format-letter-case' size={18} color={colors.primary} />
+        <Text variant='labelLarge' style={{ color: colors.primary }}>
+          Reveal Letter
+        </Text>
+      </View>
+    </Art>
+  )
+}
+
+// Cryptogram: its own picture, partly cracked.
+export const GuideCode = (): JSX.Element => (
+  <Art>
+    <PuzzleGameArt game={CRYPTOGRAM_GAME_ID} width={ART_WIDTH} height={useArtHeight()} />
+  </Art>
+)
+
+// Cryptogram: an E written for one code letter, everywhere it appears.
+const E_WRITTEN: [string, string | null][] = [
+  ['Q', null],
+  ['B', 'E'],
+  ['J', null],
+  ['H', null],
+  ['B', 'E'],
+  ['K', null]
+]
+export const GuideWriteIn = (): JSX.Element => (
+  <Art gap={8}>
+    <CryptogramArt width={ART_WIDTH - 30} height={CELL * 1.7} code={E_WRITTEN} picked='B' />
+    <Key letter='E' />
+  </Art>
+)
+
+// Every game's Pass & Play: a table of three guests in the colors the first three seats start on
+// (utils/guestSeats.ts), and Add player.
 export const GuidePlayers = (): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   return (
-    <View style={styles.row} accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
-      {['Red', 'Cyan', 'Lime'].map((label) => (
-        <View key={label} style={[styles.player, { backgroundColor: swatch(label) }]}>
-          <Icon source='account' size={26} color='#ffffff' />
+    <Art>
+      <View style={styles.players}>
+        {['Red', 'Cyan', 'Lime'].map((label) => (
+          <View key={label} style={[styles.player, { backgroundColor: swatch(label) }]}>
+            <Icon source='account' size={26} color='#ffffff' />
+          </View>
+        ))}
+        <View style={[styles.player, styles.add, { borderColor: colors.outline }]}>
+          <Icon source='account-plus' size={24} color={colors.onSurface} />
         </View>
-      ))}
-      <View style={[styles.player, styles.add, { borderColor: colors.outline }]}>
-        <Icon source='account-plus' size={24} color={colors.onSurface} />
       </View>
-    </View>
+    </Art>
   )
 }
 
 const styles = StyleSheet.create({
   add: { borderStyle: 'dashed', borderWidth: 2 },
-  badge: { alignItems: 'center', borderRadius: 14, height: BADGE, justifyContent: 'center', width: BADGE },
-  caption: { fontSize: 12, lineHeight: 16 },
-  fill: { alignItems: 'center', alignSelf: 'stretch', flex: 1, justifyContent: 'center' },
-  grid: { gap: GRID_GAP },
-  gridRow: { flexDirection: 'row', gap: GRID_GAP * 2 },
-  pack: { alignItems: 'center', gap: 6 },
+  art: { alignItems: 'center', justifyContent: 'center' },
+  blank: { borderBottomWidth: 2.5, height: CELL + 4, width: CELL },
+  button: { borderWidth: 1, paddingVertical: 8 },
+  direction: { alignItems: 'center', justifyContent: 'center' },
+  directions: { flexDirection: 'row' },
+  faded: { opacity: 0.4 },
+  hint: { fontSize: 13 },
+  key: { alignItems: 'center', borderRadius: 6, height: KEY, justifyContent: 'center', width: KEY },
+  pill: { alignItems: 'center', borderRadius: 20, flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingVertical: 6 },
+  pip: { borderRadius: 6, height: 12, width: 12 },
   player: { alignItems: 'center', borderRadius: PLAYER / 2, height: PLAYER, justifyContent: 'center', width: PLAYER },
-  row: { alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'center' }
+  players: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  row: { flexDirection: 'row', gap: 6 }
 })
