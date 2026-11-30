@@ -32,16 +32,12 @@ Checked in the web preview only (Home, both loadouts, a solo round, Pass & Play 
 - **A `alphatastic://play?...` link** opened cold, and opened while a game is up (it should pop back to that game screen, not stack a second one).
 - **A launch link replayed after the update card's Restart (Android).** `IncomingFileImport` now clears expo-linking's cached launch URL (iOS replayed it through `getLinkingURL`), but on Android expo-router reads React Native's `Linking.getInitialURL()` (the activity's intent), which that doesn't reset. If a shared link or `.alphatastic` file that cold-launched the app comes back after a Restart, have `+native-intent`'s `redirectSystemPath` return `/` when `initial` is true and `Linking.getLinkingURL()` is already null.
 
-## Portrait screen optional on Google Play (2026-11-21)
-
-Before the first Android build (or the next build of both platforms, whichever comes first): add `"./plugins/withOptionalFeatures"` to the end of `app.json`'s `plugins`. The plugin declares `android.hardware.screen.portrait` not required, so Google Play stops reading the portrait lock as a hardware requirement that keeps some devices from installing the app (Play Console flags it before review; CLAUDE.md, "Portrait screen optional on Google Play"). The line moves both platforms' fingerprints, so don't add it between a build and its over-the-air updates. Check with `npx expo config --type introspect`: the manifest gains `<uses-feature android:name="android.hardware.screen.portrait" android:required="false"/>`.
-
 ## AlphaTastic rename, what's left (2026-11-25)
 
 The rename is done in code, config, the repo, the folder, the Vercel project and the sites (CLAUDE.md, "The rename finished"). Left:
 
 - **App Store Connect:** move the HangmanTastic record to bundle ID `com.infinitetoken.AlphaTastic` and rename it AlphaTastic (the bundle ID only changes while no build has been uploaded to the record; otherwise make a new record), then `eas metadata:push`.
-- **A new native build of both platforms** (Jay runs it): the name, scheme, bundle ID, Android package and file type are all native. `npx expo prebuild --clean` first for a local build. Pair it with the Google Play portrait item above, since both move the fingerprint.
+- **A new native build of both platforms** (Jay runs it): the name, scheme, bundle ID, Android package and file type are all native. `npx expo prebuild --clean` first for a local build. It also carries the new icon, Android's adaptive icon and the optional portrait screen (2026-11-29), which move the fingerprint too: check the icon on a device, themed as well, and a pack's export, import and opening from Files on Android, with the storage permissions now blocked.
 - **The web deploy, in order:** this project's web build at `/alphatastic/` first, then the Games-Web release (`/hangman/` then 308s there). Production is still 1.0.2 from before the shell.
 - **AlphaTastic listing:** `store.config.json`'s subtitle ("Classic Hangman. No Ads."), description and keywords still describe Hangman alone. Rewrite them for the four games (the `app-store-prep` skill), keeping "Hangman" in the subtitle for search, and new screenshots and art to match.
 - **README:** the intro is AlphaTastic's, but Features and Under the hood still describe the app from before `@tastic/shell` (two doors, drawers, `/loadout?mode=`).
