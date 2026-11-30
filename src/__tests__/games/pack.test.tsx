@@ -20,25 +20,15 @@ describe('the pack', () => {
     setLiveTheme(DEFAULT_THEME)
   })
 
-  // How to Play (Jay, 2026-11-30): each game's own cards, as in the other packs, the first time its tile is
-  // picked, with no set for the whole pack on Home's first launch. Each has its rules sheet too.
-  it('teaches each game with its own How to Play cards and rules sheet, and nothing for the whole pack', () => {
+  // How to Play (Jay, 2026-11-30) opens over each game's board (GameStartGuide), so the shell is handed no
+  // cards: it shows a pack's on Home's first launch, and a game's on its tile's first tap. Each game's
+  // tile still has its rules sheet.
+  it('hands the shell no How to Play cards, only a rules sheet for each game', () => {
     expect(pack.guide).toBeUndefined()
-    const state = () => store.getState()
-    const titles = games.map(({ guide }) => guide.getSteps(guide.selectInput(state()), { touch: true, mode: 'solo' }).map(({ title }) => title))
-    expect(titles).toHaveLength(4)
-    expect(new Set(titles.map(([first]) => first)).size).toBe(4)
-    for (const game of games) expect(game.Rules).toEqual(expect.any(Function))
-  })
-
-  it("remembers each game's cards on their own", () => {
-    const seen = () => games.map(({ guide }) => guide.selectVersionSeen(store.getState()))
-    expect(seen()).toEqual([0, 0, 0, 0])
-
-    const [, { guide }] = games
-    store.dispatch(guide.markSeen(guide.version) as Parameters<typeof store.dispatch>[0])
-
-    expect(seen()).toEqual([0, guide.version, 0, 0])
+    for (const game of games) {
+      expect(game.guide).toBeUndefined()
+      expect(game.Rules).toEqual(expect.any(Function))
+    }
   })
 
   it('is AlphaTastic, with no player picker on Home', () => {

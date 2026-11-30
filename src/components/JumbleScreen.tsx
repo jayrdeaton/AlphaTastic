@@ -19,7 +19,7 @@ import { createPlayClock } from '@/utils/playClock'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
-import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
+import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleBoardCovered } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
 
 const COLUMN_MAX_WIDTH = 480
@@ -71,7 +71,7 @@ const JumbleBoard = ({ puzzle, frozen, canReveal, onSolved, onHint }: JumbleBoar
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
   const focused = useIsFocused()
-  const settingsOpen = usePuzzleSettingsOpen()
+  const covered = usePuzzleBoardCovered()
   const { wrongGuess } = useGameHaptics()
   const { playWrong } = useSoundEffects()
   const [slots, setSlots] = useState<JumbleSlots>(() => emptyJumbleSlots(puzzle))
@@ -112,7 +112,7 @@ const JumbleBoard = ({ puzzle, frozen, canReveal, onSolved, onHint }: JumbleBoar
     const index = slots.findLastIndex((slot, i) => slot !== null && !locked.includes(i))
     if (index >= 0) setSlots(clearJumbleSlot(slots, index))
   }, [slots, locked])
-  usePhysicalKeys(focused && !settingsOpen && !disabled, handleLetter, handleBackspace)
+  usePhysicalKeys(focused && !covered && !disabled, handleLetter, handleBackspace)
 
   const handleHint = () => {
     const reveal = revealJumbleLetter(puzzle, slots)

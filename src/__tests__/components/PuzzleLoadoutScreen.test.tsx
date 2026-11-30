@@ -12,10 +12,10 @@ import { Providers } from '@/testUtils/Providers'
 import { puzzleGameHref } from '@/utils/navigation'
 import { GUEST_PLAYER_KEY, guestSeatKey } from '@/utils/players'
 
-const renderPuzzleGame = (game: PuzzleGameId = WORD_SEARCH_GAME_ID, onShowHowToPlay?: () => void) =>
+const renderPuzzleGame = (game: PuzzleGameId = WORD_SEARCH_GAME_ID) =>
   render(
     <Providers>
-      <PuzzleLoadoutScreen game={game} onShowHowToPlay={onShowHowToPlay} />
+      <PuzzleLoadoutScreen game={game} />
     </Providers>
   )
 
@@ -149,14 +149,17 @@ describe('the setup pages', () => {
       })
     })
 
-    it("opens the game's How to Play cards from Settings' row", async () => {
-      const onShowHowToPlay = jest.fn()
-      const screen = await renderPuzzleGame(JUMBLE_GAME_ID, onShowHowToPlay)
+    // The cards open by themselves over the board (GameStartGuide), never here.
+    it("shows the game's How to Play cards only from Settings' row", async () => {
+      const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
+      expect(screen.queryByText('Spell the Answer')).toBeNull()
 
       await fireEvent.press(screen.getByLabelText('Settings'))
       await fireEvent.press(screen.getByText('How to Play'))
+      expect(screen.getByText('Spell the Answer')).toBeTruthy()
 
-      expect(onShowHowToPlay).toHaveBeenCalledTimes(1)
+      await fireEvent.press(screen.getByText('Skip'))
+      expect(screen.queryByText('Spell the Answer')).toBeNull()
     })
 
     it("saves a change as this player's, for this game alone", async () => {

@@ -14,6 +14,7 @@ import { getSeatIdentity } from '@/utils/pnpSession'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 import { getPuzzleSession, getPuzzleStandingRows, hasPuzzleTurns, pickPuzzleTurn } from '@/utils/puzzleSession'
 
+import { useGuideCovering } from './GameStartGuide'
 import { formatClock } from './PuzzleScreenParts'
 import { PuzzleTurnCard } from './PuzzleTurnCard'
 
@@ -51,6 +52,7 @@ export const PuzzlePnpRound = ({ game, Screen }: { game: PuzzleGameId; Screen: C
   const dispatch = useDispatch()
   const store = useStore<RootState>()
   const focused = useIsFocused()
+  const guideCovering = useGuideCovering()
   const { selectPlayer } = useProfilesActions()
   const players = useSelector((state: RootState) => state.round.pnp.session.players)
   const profiles = useSelector((state: RootState) => state.profiles)
@@ -116,7 +118,7 @@ export const PuzzlePnpRound = ({ game, Screen }: { game: PuzzleGameId; Screen: C
     <>
       {/* A fresh board each turn, kept as it ended until the card covers it. */}
       {phase !== 'card' ? <Screen key={turnCount} turn={turn} /> : null}
-      <PuzzleTurnCard visible={phase === 'card' && focused} name={next.name} profile={next.profile} message={message} standings={standings} highlightId={lastTurn?.seatId} onReady={handleReady} onBack={safeBack} />
+      <PuzzleTurnCard visible={phase === 'card' && focused && !guideCovering} name={next.name} profile={next.profile} message={message} standings={standings} highlightId={lastTurn?.seatId} onReady={handleReady} onBack={safeBack} />
     </>
   )
 }

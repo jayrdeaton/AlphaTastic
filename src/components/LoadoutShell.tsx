@@ -1,5 +1,4 @@
 import { CornerActionButtons, type PopoverHost, PressAwayOverlay, usePopoverHost } from '@tastic/hud/chrome'
-import { useGuide } from '@tastic/hud/guide'
 import { SettingsDialog } from '@tastic/shell'
 import { useFocusEffect, useIsFocused } from 'expo-router'
 import { createContext, JSX, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -8,8 +7,11 @@ import { Portal, useTheme } from 'react-native-paper'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import type { GameId } from '@/constants/games'
 import { safeBack } from '@/utils/navigation'
 import { gameShell } from '@/utils/webLayout'
+
+import { HowToPlay } from './HowToPlay'
 
 // The corners' strip: 8pt in, a 40pt button with Paper's 6pt margin, 8pt out (the 56pt back arrow leaves
 // above its hero too). The body starts under it.
@@ -66,8 +68,8 @@ export type LoadoutShellProps = {
   // height (the Pass & Play page's Add player): it stays put however the page below it changes. It's
   // inside the page's popover host, so it can close an open popover first, as the cog does.
   centerAction?: ReactNode
-  // Opens the game's How to Play cards, from Settings' row for them (there only with this).
-  onShowHowToPlay?: () => void
+  // The game this page sets up: Settings gets a How to Play row, replaying its cards.
+  game: GameId
 }
 
 // The loadout's frame (see LoadoutScreen): the corners, the body under them, Android back, the page's
@@ -78,11 +80,11 @@ export type LoadoutShellProps = {
 // Solitaire's, and CardTastic went back to arrows while still reopening into a game left open), the
 // Settings cog top-right. The body starts below the corners and runs
 // down to the bottom safe area.
-export const LoadoutShell = ({ children, closeOverlay, closeAllOverlays, overlays, centerAction, onShowHowToPlay }: LoadoutShellProps): JSX.Element => {
+export const LoadoutShell = ({ children, closeOverlay, closeAllOverlays, overlays, centerAction, game }: LoadoutShellProps): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const { isOpen: guideOpen } = useGuide()
+  const [guideOpen, setGuideOpen] = useState(false)
   const covered = !useIsFocused() || settingsOpen || guideOpen
   // usePopoverHost hands back a new object every render; the context only changes with what's open.
   const { openId, toggle, close: closePopover } = usePopoverHost()
@@ -120,6 +122,8 @@ export const LoadoutShell = ({ children, closeOverlay, closeAllOverlays, overlay
       }
     }, [closePopover])
   )
+
+  const closeGuide = useCallback(() => setGuideOpen(false), [])
 
   // The cog opens the sheet over the page, so an open popover closes first.
   const openSettings = useCallback(() => {
@@ -160,7 +164,8 @@ export const LoadoutShell = ({ children, closeOverlay, closeAllOverlays, overlay
       {overlays}
       {/* showProfile: Settings' Profile row, the active profile's Edit Profile (or Profiles for a guest), as on Home (ShellSeatOne). */}
       {/* Settings closes itself before its How to Play row opens the cards (hud's BaseSettingsDialog). */}
-      <SettingsDialog visible={settingsOpen} onDismiss={() => setSettingsOpen(false)} onShowHowToPlay={onShowHowToPlay} showProfile />
+      <SettingsDialog visible={settingsOpen} onDismiss={() => setSettingsOpen(false)} onShowHowToPlay={() => setGuideOpen(true)} showProfile />
+      <HowToPlay game={game} visible={guideOpen} onDismiss={closeGuide} />
     </Portal.Host>
   )
 }

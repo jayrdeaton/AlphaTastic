@@ -14,6 +14,7 @@ import { safeBack } from '@/utils/navigation'
 import { createPlayClock, type PlayClock } from '@/utils/playClock'
 import { gameShell } from '@/utils/webLayout'
 
+import { useGuideCovering } from './GameStartGuide'
 import { PuzzleInfoRow, type PuzzleInfoRowProps } from './PuzzleInfoRow'
 import { ReadableAccent } from './ReadableAccent'
 
@@ -52,9 +53,10 @@ export const PuzzleSolvedCelebration = ({ message, onNext }: { message: string; 
   )
 }
 
-// Whether the frame's Settings sheet is open, so a board stops taking a computer's keys under it.
-const SettingsOpenContext = createContext(false)
-export const usePuzzleSettingsOpen = (): boolean => useContext(SettingsOpenContext)
+// Whether the board is under the frame's Settings sheet or the game's How to Play cards, so it stops
+// taking a computer's keys and its clock waits.
+const BoardCoveredContext = createContext(false)
+export const usePuzzleBoardCovered = (): boolean => useContext(BoardCoveredContext)
 
 // A Pass & Play turn's clock (see PuzzlePnpRound), the line a board shows over itself while it's timed.
 export const PUZZLE_CLOCK_HEIGHT = 32
@@ -75,26 +77,26 @@ type PuzzleTurnClockProps = {
   remainingRef?: RefObject<number>
 }
 
-// Runs a solve's clock while the board is in front of the player: not with the Settings sheet open, the
-// screen not the one showing, or the app in the background. Inside the board's frame, which says when
-// the sheet is open.
+// Runs a solve's clock while the board is in front of the player: not with the Settings sheet or How to
+// Play over it, the screen not the one showing, or the app in the background. Inside the board's frame,
+// which says when it's covered.
 export const PuzzleStopwatch = ({ clock, running }: { clock: PlayClock; running: boolean }): null => {
-  const settingsOpen = usePuzzleSettingsOpen()
+  const covered = usePuzzleBoardCovered()
   const focused = useIsFocused()
-  useRunPlayClock(clock, running && focused && !settingsOpen)
+  useRunPlayClock(clock, running && focused && !covered)
   return null
 }
 
-// Counts a turn down and calls onTimeUp once, when it runs out. It waits while the Settings sheet is
-// open, the screen isn't the one showing or the app is in the background, so a turn never loses time to
-// any of them. Inside the board's frame, which says when the sheet is open.
+// Counts a turn down and calls onTimeUp once, when it runs out. It waits while the board is covered, the
+// screen isn't the one showing or the app is in the background, so a turn never loses time to any of
+// them. Inside the board's frame, which says when it's covered.
 export const PuzzleTurnClock = ({ durationMs, running, onTimeUp, remainingRef }: PuzzleTurnClockProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
-  const settingsOpen = usePuzzleSettingsOpen()
+  const covered = usePuzzleBoardCovered()
   const focused = useIsFocused()
   const [clock] = useState(createPlayClock)
   const [remainingMs, setRemainingMs] = useState(durationMs)
-  const ticking = running && focused && !settingsOpen && remainingMs > 0
+  const ticking = running && focused && !covered && remainingMs > 0
   useRunPlayClock(clock, ticking)
   const onTimeUpRef = useRef(onTimeUp)
   const firedRef = useRef(false)
@@ -139,11 +141,12 @@ export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, hintRevealed
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const guideCovering = useGuideCovering()
   const openSettings = useCallback(() => setSettingsOpen(true), [])
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const noop = useCallback(() => undefined, [])
   return (
-    <SettingsOpenContext.Provider value={settingsOpen}>
+    <BoardCoveredContext.Provider value={settingsOpen || guideCovering}>
       <View style={styles.screen}>
         <View style={[styles.screen, gameShell, { paddingTop: insets.top }]}>
           <View style={styles.top}>
@@ -156,7 +159,7 @@ export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, hintRevealed
         </View>
         <SettingsDialog visible={settingsOpen} onDismiss={closeSettings} />
       </View>
-    </SettingsOpenContext.Provider>
+    </BoardCoveredContext.Provider>
   )
 }
 

@@ -19,7 +19,7 @@ import { turnDurationMs } from '@/utils/puzzleOptions'
 
 import { PuzzleKeyboard } from './PuzzleKeyboard'
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
-import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
+import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleBoardCovered } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
 
 const COLUMN_MAX_WIDTH = 480
@@ -66,7 +66,7 @@ const CryptogramBoardView = ({ board, frozen, canReveal, onSolved, onHint, onGue
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
   const focused = useIsFocused()
-  const settingsOpen = usePuzzleSettingsOpen()
+  const covered = usePuzzleBoardCovered()
   const { wrongGuess, correctGuess } = useGameHaptics()
   const { playWrong, playCorrect } = useSoundEffects()
   const [guesses, setGuesses] = useState<CryptogramGuesses>(() => startingGuesses(board))
@@ -113,7 +113,7 @@ const CryptogramBoardView = ({ board, frozen, canReveal, onSolved, onHint, onGue
     },
     [locked]
   )
-  usePhysicalKeys(focused && !settingsOpen && !disabled, handleLetter, handleErase)
+  usePhysicalKeys(focused && !covered && !disabled, handleLetter, handleErase)
 
   const handleHint = () => {
     const reveal = revealCipher(board, guesses, locked, selected)

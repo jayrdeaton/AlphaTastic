@@ -37,6 +37,7 @@ import { getCompletedBuiltInPackKeys, getPuzzleUnlockMap, getUnlockedCountForPac
 import { gameShell } from '@/utils/webLayout'
 
 import { Game, type LossDetails, type SolveDetails } from './Game'
+import { useGuideCovering } from './GameStartGuide'
 import { PnpHandoffDialog } from './PnpHandoffDialog'
 import { PnpWordPrompt } from './PnpWordPrompt'
 import { type CategoryProgress, type PnpRoundSummary } from './RoundEndDialog'
@@ -554,6 +555,7 @@ export const GameScreen = ({ mode, door = mode }: GameScreenProps): JSX.Element 
   const store = useStore<RootState>()
   const { markActive, clearActive } = useActiveGame()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const guideCovering = useGuideCovering()
   // See RoundProps' onRoundEnding. A ref: it only gates leaving, nothing renders off it.
   const roundEndingRef = useRef(false)
   const handleRoundEnding = useCallback((ending: boolean) => {
@@ -618,10 +620,10 @@ export const GameScreen = ({ mode, door = mode }: GameScreenProps): JSX.Element 
   }, [])
   const handleDismissSettings = useCallback(() => setSettingsOpen(false), [])
 
-  // Locked while Settings is up, and while this screen isn't the one showing: the web keeps a screen
+  // Locked while Settings or How to Play (GameStartGuide) is up, and while this screen isn't the one showing: the web keeps a screen
   // mounted after it's left, and Game's keyboard listener is on the window, so a letter typed anywhere
   // else would otherwise guess in this round.
-  const locked = !focused || settingsOpen
+  const locked = !focused || settingsOpen || guideCovering
 
   return (
     // This screen's own Portal host, so the result card, the fireworks, the prompt and the hand-off
@@ -632,7 +634,7 @@ export const GameScreen = ({ mode, door = mode }: GameScreenProps): JSX.Element 
             turns), or a player's own. paddingTop matches the floating corner buttons below rather
             than reserving a whole extra header row for them: the game's own top row (PuzzleInfoRow's
             pills) shares that band. */}
-        <View style={[styles.flex, gameShell, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>{mode === 'pnp' ? <PnpRound locked={locked} focused={focused} promptsVisible={focused && !settingsOpen} onLeave={leave} onRoundEnding={handleRoundEnding} /> : door === 'pnp' ? <PackTurnRound locked={locked} focused={focused} onLeave={leave} onRoundEnding={handleRoundEnding} isLeaving={isLeaving} /> : <ActivePlayerSoloRound locked={locked} onLeave={leave} onRoundEnding={handleRoundEnding} isLeaving={isLeaving} />}</View>
+        <View style={[styles.flex, gameShell, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>{mode === 'pnp' ? <PnpRound locked={locked} focused={focused} promptsVisible={focused && !settingsOpen && !guideCovering} onLeave={leave} onRoundEnding={handleRoundEnding} /> : door === 'pnp' ? <PackTurnRound locked={locked} focused={focused} onLeave={leave} onRoundEnding={handleRoundEnding} isLeaving={isLeaving} /> : <ActivePlayerSoloRound locked={locked} onLeave={leave} onRoundEnding={handleRoundEnding} isLeaving={isLeaving} />}</View>
 
         {/* The fleet's plain-glyph corners, in the board's own onSurface ink like marker on the board.
             pointerEvents='box-none' lets taps in the empty middle fall through to PuzzleInfoRow's
