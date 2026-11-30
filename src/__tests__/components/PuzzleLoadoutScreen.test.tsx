@@ -10,7 +10,7 @@ import { roundActions } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
 import { Providers } from '@/testUtils/Providers'
 import { puzzleGameHref } from '@/utils/navigation'
-import { GUEST_PLAYER_KEY } from '@/utils/players'
+import { GUEST_PLAYER_KEY, guestSeatKey } from '@/utils/players'
 
 const renderPuzzleGame = (game: PuzzleGameId = WORD_SEARCH_GAME_ID) =>
   render(
@@ -66,6 +66,17 @@ describe('the setup pages', () => {
         expect(screen.getByTestId('puzzle-summary')).toHaveTextContent('10 words on a 12 by 12 grid, including diagonals, in turns of 0:45')
       })
 
+      // The seats are the players: one player's own picker would change who plays without changing a seat.
+      it('names each player once, as a seat', async () => {
+        const screen = await renderPuzzleGame()
+        expect(screen.getAllByLabelText('PLAYER 1')).toHaveLength(1)
+
+        await fireEvent.press(screen.getByLabelText('Add player'))
+
+        expect(screen.getAllByLabelText('PLAYER 1')).toHaveLength(1)
+        expect(screen.getAllByLabelText('PLAYER 2')).toHaveLength(1)
+      })
+
       it("takes turns from Ready without touching Hangman's session", async () => {
         const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
         await fireEvent.press(screen.getByLabelText('Add player'))
@@ -75,6 +86,34 @@ describe('the setup pages', () => {
 
         expect(router.push).toHaveBeenCalledWith(puzzleGameHref(JUMBLE_GAME_ID, 'pnp'))
         expect(store.getState().round.pnp).toBe(hangman)
+      })
+
+      // Hangman's rule for a pack turn (LoadoutScreen's playTurn).
+      it("shows the next player's page instead of starting a turn they have no packs for", async () => {
+        store.dispatch(roundActions.addPnpPlayer())
+        store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: [] }))
+        store.dispatch(roundActions.focusPnpSeat('p2'))
+        const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
+
+        await fireEvent.press(screen.getByText('Ready'))
+
+        expect(router.push).not.toHaveBeenCalled()
+        expect(store.getState().round.pnp.session.focusedId).toBe('p1')
+        // Theirs now, with nothing to play: Ready is off until they choose a pack.
+        await fireEvent.press(screen.getByText('Ready'))
+        expect(router.push).not.toHaveBeenCalled()
+      })
+
+      it("starts the next player's turn while the page shows someone with no packs", async () => {
+        store.dispatch(roundActions.addPnpPlayer())
+        store.dispatch(roundActions.recordPuzzleTurn({ game: JUMBLE_GAME_ID, seatId: 'p1', points: 1 }))
+        store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: [] }))
+        expect(store.getState().playerSettings[guestSeatKey('p2')]?.packKeys ?? null).toBeNull()
+        const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
+
+        await fireEvent.press(screen.getByText('Ready'))
+
+        expect(router.push).toHaveBeenCalledWith(puzzleGameHref(JUMBLE_GAME_ID, 'pnp'))
       })
 
       it("shows each seat's points in this game, and New session clears only them", async () => {

@@ -7,6 +7,7 @@ import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { store } from '@/redux/store'
+import { fakeAppState } from '@/testUtils/appState'
 import { Providers } from '@/testUtils/Providers'
 import { safeBack } from '@/utils/navigation'
 import { GUEST_PLAYER_KEY } from '@/utils/players'
@@ -158,12 +159,42 @@ describe('WordSearchScreen', () => {
   })
 
   // The puzzle games' stats (Jay, 2026-11-29): a puzzle solved alone, for whoever is playing.
-  it("adds a grid found alone to the player's stats, and a Pass & Play turn doesn't", async () => {
+  it("adds a grid found alone to the player's stats", async () => {
     await renderScreen()
     for (let index = 0; index < mockGrid.board.words.length; index += 1) await findWord(index)
 
     expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ solved: 1, hints: 0, turns: 0 })
     expect(store.getState().puzzleStats.device.wordsearch?.bestTimeMs).toEqual(expect.any(Number))
+  })
+
+  // The turn itself is counted by PuzzlePnpRound (PuzzlePnpRound.test.tsx).
+  it('adds nothing to the solo stats for a grid found in a Pass & Play turn', async () => {
+    const onEnd = jest.fn()
+    await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
+    for (let index = 0; index < mockGrid.board.words.length; index += 1) await findWord(index)
+
+    expect(onEnd).toHaveBeenCalledTimes(1)
+    expect(store.getState().puzzleStats.device).toEqual({})
+  })
+
+  // Only time with the board in front of the player counts: not the app in the background, nor Settings.
+  it('times a solve without the time spent in the background or in Settings', async () => {
+    const setAppState = fakeAppState()
+    jest.useFakeTimers()
+    const screen = await renderScreen()
+
+    await act(async () => jest.advanceTimersByTime(5_000))
+    await setAppState('background')
+    // Suspended: time passes and no timer runs.
+    jest.setSystemTime(Date.now() + 600_000)
+    await setAppState('active')
+    await fireEvent.press(screen.getByLabelText('Settings'))
+    await act(async () => jest.advanceTimersByTime(60_000))
+    await fireEvent.press(screen.getByText('Done'))
+    await act(async () => jest.advanceTimersByTime(5_000))
+    for (let index = 0; index < mockGrid.board.words.length; index += 1) await findWord(index)
+
+    expect(store.getState().puzzleStats.device.wordsearch?.bestTimeMs).toBe(10_000)
   })
 
   // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per word found.
@@ -172,7 +203,7 @@ describe('WordSearchScreen', () => {
       const onEnd = jest.fn()
       store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'wordsearch', key: 'timer', value: '30' }))
       jest.useFakeTimers()
-      const screen = await renderScreen({ turn: { onEnd } })
+      const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
       expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('0:30')
 
       await findWord(0)
@@ -186,7 +217,7 @@ describe('WordSearchScreen', () => {
 
     it('ends early once every word is found, without the solo card', async () => {
       const onEnd = jest.fn()
-      const screen = await renderScreen({ turn: { onEnd } })
+      const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
 
       for (let index = 0; index < mockGrid.board.words.length; index += 1) await findWord(index)
 
@@ -195,10 +226,37 @@ describe('WordSearchScreen', () => {
       expect(screen.queryByText('Puzzle Solved!')).toBeNull()
     })
 
+    it("doesn't lose time while the app is in the background, however long", async () => {
+      const setAppState = fakeAppState()
+      const onEnd = jest.fn()
+      jest.useFakeTimers()
+      const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
+
+      await act(async () => jest.advanceTimersByTime(5_000))
+      await setAppState('background')
+      jest.setSystemTime(Date.now() + 600_000)
+      await setAppState('active')
+      await act(async () => jest.advanceTimersByTime(250))
+      expect(onEnd).not.toHaveBeenCalled()
+      expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('0:40')
+
+      await act(async () => jest.advanceTimersByTime(40_000))
+      expect(onEnd).toHaveBeenCalledTimes(1)
+    })
+
+    it('says so when the packs can make no grid, rather than starting a turn that could never end', async () => {
+      const onUnavailable = jest.fn()
+      store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: [] }))
+      const screen = await renderScreen({ turn: { onEnd: jest.fn(), onUnavailable } })
+
+      expect(screen.getByText(/None of your selected packs/)).toBeTruthy()
+      expect(onUnavailable).toHaveBeenCalled()
+    })
+
     it("doesn't lose time while the Settings sheet is open", async () => {
       const onEnd = jest.fn()
       jest.useFakeTimers()
-      const screen = await renderScreen({ turn: { onEnd } })
+      const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
 
       await fireEvent.press(screen.getByLabelText('Settings'))
       await act(async () => jest.advanceTimersByTime(60_000))

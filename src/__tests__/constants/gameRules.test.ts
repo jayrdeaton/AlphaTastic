@@ -43,12 +43,22 @@ describe("each game's rules", () => {
     for (const { caption, pnpOnly } of PUZZLE_GAME_SETUP[game].settings) expect(text).toContain(pnpOnly ? 'timer' : caption.toLowerCase())
   })
 
-  it.each(PUZZLE_GAME_IDS)("tells %s's Pass & Play as a race for points, with Reveal Letter off", (game) => {
+  it.each(PUZZLE_GAME_IDS)("tells %s's Pass & Play as a race for points", (game) => {
     const text = gameRulesFor(game, TOUCH).passAndPlay.join(' ')
 
     expect(text).toContain('Timer setting')
     expect(text).toMatch(/A point for every/)
-    expect(text).toContain('Reveal Letter is off during a turn.')
+  })
+
+  // Word Search has no Reveal Letter, so it never mentions one (it once said it was off during a turn).
+  it('says Reveal Letter is off during a turn only where there is one', () => {
+    expect(allLines(WORD_SEARCH_GAME_ID).join(' ')).not.toContain('Reveal Letter')
+    for (const game of [JUMBLE_GAME_ID, CRYPTOGRAM_GAME_ID] as const) expect(gameRulesFor(game, TOUCH).passAndPlay).toContain('Reveal Letter is off during a turn.')
+  })
+
+  // The Hint pill opens on the pack and the clue together (PuzzleInfoRow).
+  it.each(GAMES)("never says %s's Hint shows one thing and then another", (game) => {
+    expect(allLines(game).join(' ')).not.toMatch(/Hint shows[^.]*, then/)
   })
 
   it('has each game say how it is won', () => {

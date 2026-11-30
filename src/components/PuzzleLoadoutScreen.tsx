@@ -4,7 +4,7 @@ import { ConfirmDialog } from '@tastic/hud/chrome'
 import type { Profile } from '@tastic/profile'
 import { router, useIsFocused } from 'expo-router'
 import { JSX, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { AccessibilityInfo, StyleSheet, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useDispatch, useSelector, useStore } from 'react-redux'
@@ -23,7 +23,8 @@ import type { RootState } from '@/redux/store'
 import { describeCryptogram } from '@/utils/cryptogram'
 import { describeJumble } from '@/utils/jumble'
 import { puzzleGameHref } from '@/utils/navigation'
-import { getSeatPlayer } from '@/utils/packTurns'
+import { getSeatPlayer, getSeatPlayerKey } from '@/utils/packTurns'
+import { GUEST_PLAYER_KEY } from '@/utils/players'
 import { getSeatIdentity, getStanding, guestName, MAX_PNP_PLAYERS, type PnpStanding } from '@/utils/pnpSession'
 import { type CryptogramOptions, type JumbleOptions, PUZZLE_GAME_SETUP, turnDurationMs, type WordSearchOptions } from '@/utils/puzzleOptions'
 import { getPuzzleSession, hasPuzzleTurns, pickPuzzleTurn, seatHasPuzzleTurns } from '@/utils/puzzleSession'
@@ -167,6 +168,26 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game:
     if (focused) activateFocusedSeat()
   }, [focused, session.focusedId, activateFocusedSeat])
 
+  // Whose turn Ready starts, with two or more at the table.
+  const turnSeatId = pickPuzzleTurn(session.players, puzzleSession)
+  // Off with nothing to draw from: a lone player's packs, or the next player's while the page is theirs.
+  // Anyone else's turn shows their page instead (handleReady), as Hangman's does.
+  const readyDisabled = selectedPacks.length === 0 && (!table || turnSeatId === session.focusedId)
+  // A turn whose player has no pack selected shows the page as theirs, where the packs card says why and
+  // Ready is off, rather than starting one that could only fail (LoadoutScreen's playTurn).
+  const handleReady = useCallback(() => {
+    const state = store.getState()
+    const packKeys = state.playerSettings[getSeatPlayerKey(state, turnSeatId) ?? GUEST_PLAYER_KEY]?.packKeys ?? null
+    const canDraw = packKeys === null ? manifest.length > 0 : manifest.some((item) => packKeys.includes(item.key))
+    if (!table || canDraw) {
+      onReady()
+      return
+    }
+    if (state.round.pnp.session.focusedId === turnSeatId) return
+    handleFocus(turnSeatId)
+    AccessibilityInfo.announceForAccessibility(`It's ${getSeatIdentity(state.round.pnp.session.players, turnSeatId, state.profiles).name}'s turn. Choose at least one pack to play.`)
+  }, [store, table, turnSeatId, manifest, onReady, handleFocus])
+
   // A Pass & Play turn's length only matters with two or more at the table.
   const settings = PUZZLE_GAME_SETUP[game].settings.filter((setting) => table || !setting.pnpOnly)
   const summary = table ? `${describe(game, options)}, in turns of ${formatClock(turnDurationMs(values as { timer: string }))}` : describe(game, options)
@@ -175,8 +196,8 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game:
     <FadingScrollView testID='loadout-page' style={styles.flex} fadeHeight={insets.top + CORNER_BAND_HEIGHT} contentContainerStyle={[styles.page, padding]} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
       <LoadoutPressAway style={styles.pressAway} />
       <Group lifted={liftPlayers || isPlayerPickerOpen(host.openId)}>
-        {table ? <SeatsRow players={session.players} focusedId={session.focusedId} standings={NO_STANDINGS} showStandings={played} points={points} onFocus={handleFocus} onPick={handlePick} onRemove={handleRemove} onReorder={handleReorder} removingId={confirm?.kind === 'remove' ? confirm.id : null} onNewSession={played ? openNewSession : undefined} /> : null}
-        <PlayerRow />
+        {/* The seats, or a lone player's picker: never both, since the seats are the players. */}
+        {table ? <SeatsRow players={session.players} focusedId={session.focusedId} standings={NO_STANDINGS} showStandings={played} points={points} onFocus={handleFocus} onPick={handlePick} onRemove={handleRemove} onReorder={handleReorder} removingId={confirm?.kind === 'remove' ? confirm.id : null} onNewSession={played ? openNewSession : undefined} /> : <PlayerRow />}
       </Group>
       <PuzzleGameArt game={game} width={ART_WIDTH} height={ART_HEIGHT} />
       <Group lifted={isSettingOpen(host.openId)}>
@@ -192,7 +213,7 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game:
         </View>
       </Group>
       <PacksCard packs={selectedPacks} total={manifest.length} progress={overallProgress} unlocked={totalUnlocked} available={totalAvailable} onPress={onOpenPacks} />
-      <Button mode='contained' icon='play' onPress={onReady} disabled={selectedPacks.length === 0} accessibilityHint={table ? `Starts ${getSeatIdentity(session.players, pickPuzzleTurn(session.players, puzzleSession), profiles).name}'s turn` : 'Starts a new puzzle'} style={styles.ready} contentStyle={styles.readyContent} labelStyle={actionType}>
+      <Button mode='contained' icon='play' onPress={handleReady} disabled={readyDisabled} accessibilityHint={table ? `Starts ${getSeatIdentity(session.players, turnSeatId, profiles).name}'s turn` : 'Starts a new puzzle'} style={styles.ready} contentStyle={styles.readyContent} labelStyle={actionType}>
         Ready
       </Button>
       <ConfirmDialog visible={confirm?.kind === 'remove'} icon='account-remove-outline' title={`Remove ${confirm?.kind === 'remove' ? getSeatIdentity(session.players, confirm.id, profiles).name : ''}?`} message={confirm?.message ?? ''} confirmLabel='Remove' cancelLabel='Cancel' onConfirm={handleConfirm} onCancel={handleCancel} destructive />

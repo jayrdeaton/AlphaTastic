@@ -9,11 +9,12 @@ import { usePackSelection } from '@/hooks/usePackSelection'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
+import { createPlayClock } from '@/utils/playClock'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 import { drawWordSearch, findSelectedWord, type GridCell, type WordSearchBoard } from '@/utils/wordSearch'
 
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
-import { formatClock, formatElapsed, PUZZLE_CLOCK_HEIGHT, PUZZLE_TOP_HEIGHT, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleTurnClock, PuzzleUnavailable } from './PuzzleScreenParts'
+import { formatClock, formatElapsed, PUZZLE_CLOCK_HEIGHT, PUZZLE_TOP_HEIGHT, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable } from './PuzzleScreenParts'
 import { type FoundWord, WordSearchGrid } from './WordSearchGrid'
 
 const COLUMN_MAX_WIDTH = 480
@@ -21,8 +22,6 @@ const GUTTER = 16
 const WORD_ROW_HEIGHT = 26
 const WORD_COLUMNS = 2
 const PROGRESS_HEIGHT = 36
-
-type Puzzle = { board: WordSearchBoard | null; startedAt: number }
 
 // A prototype of Word Search, built to find out whether grids themed by the packs are fun. A grid comes
 // from one of the active player's selected packs, and their settings set its size and directions
@@ -40,15 +39,16 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const { playCorrect, playWin } = useSoundEffects()
   const recordSolve = useRecordPuzzleSolve(WORD_SEARCH_GAME_ID)
 
-  const draw = useCallback((): Puzzle => ({ board: drawWordSearch(selectedPackKeys, options), startedAt: Date.now() }), [selectedPackKeys, options])
-  const [puzzle, setPuzzle] = useState(draw)
+  const draw = useCallback((): WordSearchBoard | null => drawWordSearch(selectedPackKeys, options), [selectedPackKeys, options])
+  const [board, setBoard] = useState(draw)
   const [found, setFound] = useState<FoundWord[]>([])
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
+  // The solve's time, only while the board is in front of the player (PuzzleStopwatch).
+  const [stopwatch] = useState(createPlayClock)
   const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null)
   const [turnOver, setTurnOver] = useState(false)
   const remainingRef = useRef(turnDurationMs(options))
 
-  const { board, startedAt } = puzzle
   const solved = elapsedMs !== null || turnOver
 
   const endTurn = useCallback(
@@ -62,10 +62,11 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const handleTimeUp = useCallback(() => endTurn(found.length, `found ${found.length} of ${board?.words.length ?? 0} words`), [endTurn, found.length, board])
 
   const newPuzzle = useCallback(() => {
-    setPuzzle(draw())
+    setBoard(draw())
     setFound([])
     setElapsedMs(null)
-  }, [draw])
+    stopwatch.reset()
+  }, [draw, stopwatch])
 
   const handleSelect = useCallback(
     (start: GridCell, end: GridCell) => {
@@ -90,16 +91,16 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
         endTurn(next.length, `found all ${next.length} words with ${formatClock(remainingRef.current)} to spare`)
         return
       }
-      const elapsed = Date.now() - startedAt
+      const elapsed = stopwatch.elapsedMs()
       recordSolve(elapsed, 0)
       setElapsedMs(elapsed)
     },
-    [board, found, startedAt, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve]
+    [board, found, stopwatch, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve]
   )
 
   const handleLayout = useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => setMeasured({ width: layout.width, height: layout.height }), [])
 
-  if (!board) return <PuzzleUnavailable message='None of your selected packs has enough short answers for a grid.' />
+  if (!board) return <PuzzleUnavailable message='None of your selected packs has enough short answers for a grid.' onShown={turn?.onUnavailable} />
 
   // The list keeps its full height, and the grid takes what's left, in whole points per cell so its
   // letters and bands stay crisp. Until the body has been measured, the window stands in for it.
@@ -136,6 +137,7 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
         </View>
       </View>
 
+      <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} />
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={`You found all ${words.length} in ${formatElapsed(elapsedMs)}.`} onNext={newPuzzle} /> : null}
     </PuzzleBoardFrame>
   )

@@ -758,7 +758,8 @@ describe('LoadoutScreen (Single Player)', () => {
       expect(screen.getByText('Add or edit players')).toBeTruthy()
       await fireEvent.press(screen.getByText('Profiles'))
 
-      expect(router.push).toHaveBeenCalledWith('/profiles')
+      // The shell's seat 1 opened it (0.19).
+      expect(router.push).toHaveBeenCalledWith({ pathname: '/profiles', params: { seat: '1' } })
       expect(store.getState().profileSelection[1]).toBeNull()
     })
 

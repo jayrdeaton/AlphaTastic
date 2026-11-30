@@ -153,7 +153,7 @@ describe('CryptogramScreen', () => {
   describe('a Pass & Play turn', () => {
     it('ends early once the whole code is cracked, scoring every word, with no Reveal Letter', async () => {
       const onEnd = jest.fn()
-      const screen = await renderScreen({ turn: { onEnd } })
+      const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
       expect(screen.queryByText('Reveal Letter')).toBeNull()
 
       await typeLetters(screen, 'EDFOX')
@@ -167,7 +167,7 @@ describe('CryptogramScreen', () => {
       const onEnd = jest.fn()
       store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'cryptogram', key: 'timer', value: '120' }))
       jest.useFakeTimers()
-      const screen = await renderScreen({ turn: { onEnd } })
+      const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
       expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('2:00')
 
       await typeLetters(screen, 'EDF')
@@ -184,7 +184,7 @@ describe('CryptogramScreen', () => {
       jest.mocked(drawCryptogram).mockReturnValue({ ...BOARD, given: ['K', 'L', 'M'] })
       const onEnd = jest.fn()
       jest.useFakeTimers()
-      await renderScreen({ turn: { onEnd } })
+      await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
 
       await act(async () => jest.advanceTimersByTime(180_000))
 

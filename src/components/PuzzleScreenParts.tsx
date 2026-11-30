@@ -9,7 +9,9 @@ import { Portal, Text, useTheme } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { DEFAULT_CELEBRATION } from '@/effects/registry'
+import { useRunPlayClock } from '@/hooks/useRunPlayClock'
 import { safeBack } from '@/utils/navigation'
+import { createPlayClock, type PlayClock } from '@/utils/playClock'
 import { gameShell } from '@/utils/webLayout'
 
 import { PuzzleInfoRow, type PuzzleInfoRowProps } from './PuzzleInfoRow'
@@ -73,15 +75,27 @@ type PuzzleTurnClockProps = {
   remainingRef?: RefObject<number>
 }
 
+// Runs a solve's clock while the board is in front of the player: not with the Settings sheet open, the
+// screen not the one showing, or the app in the background. Inside the board's frame, which says when
+// the sheet is open.
+export const PuzzleStopwatch = ({ clock, running }: { clock: PlayClock; running: boolean }): null => {
+  const settingsOpen = usePuzzleSettingsOpen()
+  const focused = useIsFocused()
+  useRunPlayClock(clock, running && focused && !settingsOpen)
+  return null
+}
+
 // Counts a turn down and calls onTimeUp once, when it runs out. It waits while the Settings sheet is
-// open or the screen isn't the one showing, so a turn never loses time to either. Inside the board's
-// frame, which says when the sheet is open.
+// open, the screen isn't the one showing or the app is in the background, so a turn never loses time to
+// any of them. Inside the board's frame, which says when the sheet is open.
 export const PuzzleTurnClock = ({ durationMs, running, onTimeUp, remainingRef }: PuzzleTurnClockProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const settingsOpen = usePuzzleSettingsOpen()
   const focused = useIsFocused()
+  const [clock] = useState(createPlayClock)
   const [remainingMs, setRemainingMs] = useState(durationMs)
   const ticking = running && focused && !settingsOpen && remainingMs > 0
+  useRunPlayClock(clock, ticking)
   const onTimeUpRef = useRef(onTimeUp)
   const firedRef = useRef(false)
 
@@ -91,15 +105,9 @@ export const PuzzleTurnClock = ({ durationMs, running, onTimeUp, remainingRef }:
 
   useEffect(() => {
     if (!ticking) return
-    let last = Date.now()
-    const interval = setInterval(() => {
-      const now = Date.now()
-      const elapsed = now - last
-      last = now
-      setRemainingMs((current) => Math.max(0, current - elapsed))
-    }, CLOCK_TICK_MS)
+    const interval = setInterval(() => setRemainingMs(Math.max(0, durationMs - clock.elapsedMs())), CLOCK_TICK_MS)
     return () => clearInterval(interval)
-  }, [ticking])
+  }, [ticking, clock, durationMs])
 
   useEffect(() => {
     if (remainingRef) remainingRef.current = remainingMs
@@ -152,9 +160,11 @@ export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, hintRevealed
   )
 }
 
-// What a puzzle game shows when none of the player's selected packs can make a puzzle for it.
-export const PuzzleUnavailable = ({ message }: { message: string }): JSX.Element => {
+// What a puzzle game shows when none of the player's selected packs can make a puzzle for it. In a Pass
+// & Play turn it says so (onShown), so the setup screen it leads back to is that player's.
+export const PuzzleUnavailable = ({ message, onShown }: { message: string; onShown?: () => void }): JSX.Element => {
   const theme = useTheme()
+  useEffect(() => onShown?.(), [onShown])
   return (
     <PuzzleBoardFrame>
       <View style={styles.empty}>

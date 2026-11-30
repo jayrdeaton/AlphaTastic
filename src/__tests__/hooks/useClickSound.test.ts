@@ -23,13 +23,11 @@ const clickAndFlush = async (playClick: () => void) => {
   })
 }
 
-// useAudioPool now defers actually building the pool behind its own setTimeout(0) inside a mount
-// effect (see useAudioPool.ts's "Pool creation is pushed one tick out" comment) - renderHook only
-// flushes synchronous effect work, so a real macrotask has to elapse before createAudioPlayer has
-// been called at all, let alone before any test can read its mock call history off of it.
+// useAudioPool makes its first player a tick after mount, once the audio session is ready, and through
+// the app-wide queue (@rific/feedback-press 0.15): a few macrotasks before createAudioPlayer is called.
 const flushPoolCreation = () =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await new Promise((resolve) => setTimeout(resolve, 20))
   })
 
 describe('useClickSound', () => {

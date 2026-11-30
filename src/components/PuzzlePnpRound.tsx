@@ -22,8 +22,9 @@ import { PuzzleTurnCard } from './PuzzleTurnCard'
 // ("It was ...").
 export type PuzzleTurnResult = { points: number; summary: string; detail?: string }
 // What a puzzle game's screen is handed for a Pass & Play turn. Its timer and its points are its own
-// (see each screen); it calls onEnd once, when the turn is over.
-export type PuzzleTurnProps = { onEnd: (result: PuzzleTurnResult) => void }
+// (see each screen); it calls onEnd once, when the turn is over, or onUnavailable when the player's
+// packs can make no puzzle, so there's no turn to play.
+export type PuzzleTurnProps = { onEnd: (result: PuzzleTurnResult) => void; onUnavailable: () => void }
 
 // Long enough to see the board as the turn ended (time running out, or the last word found) before the
 // card covers it.
@@ -44,7 +45,8 @@ type LastTurn = { seatId: string } & PuzzleTurnResult
 // fresh puzzle from their own packs and settings, in their own colors (they're made the active player
 // for their turn). Between turns a card hands the device over, with how the last turn went and
 // everyone's points. A turn left part way through (the board's back arrow) isn't counted: the same
-// player is the fair pick again next time.
+// player is the fair pick again next time. So is one whose packs can make no puzzle: the setup screen
+// is left on that player, whose packs they are, or Ready would only hand them the same dead board.
 export const PuzzlePnpRound = ({ game, Screen }: { game: PuzzleGameId; Screen: ComponentType<{ turn?: PuzzleTurnProps }> }): JSX.Element => {
   const dispatch = useDispatch()
   const store = useStore<RootState>()
@@ -100,7 +102,10 @@ export const PuzzlePnpRound = ({ game, Screen }: { game: PuzzleGameId; Screen: C
     },
     [dispatch, store, game, seatId, turnCount]
   )
-  const turn = useMemo(() => ({ onEnd: handleEnd }), [handleEnd])
+  const handleUnavailable = useCallback(() => {
+    dispatch(roundActions.focusPnpSeat(seatId))
+  }, [dispatch, seatId])
+  const turn = useMemo(() => ({ onEnd: handleEnd, onUnavailable: handleUnavailable }), [handleEnd, handleUnavailable])
 
   const next = getSeatIdentity(players, seatId, profiles)
   const last = lastTurn ? getSeatIdentity(players, lastTurn.seatId, profiles) : null

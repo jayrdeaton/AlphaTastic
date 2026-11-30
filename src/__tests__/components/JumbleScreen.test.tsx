@@ -172,7 +172,7 @@ describe('JumbleScreen', () => {
     it('ends early once every answer is unscrambled, scoring them all, with no Reveal Letter', async () => {
       const onEnd = jest.fn()
       jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX')] })
-      const screen = await renderScreen({ turn: { onEnd } })
+      const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
       expect(screen.queryByText('Reveal Letter')).toBeNull()
 
       await pressTiles(screen, [0, 1, 2, 3, 4, 5])
@@ -186,7 +186,7 @@ describe('JumbleScreen', () => {
       const onEnd = jest.fn()
       jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX'), puzzle('BLUE JAY')] })
       jest.useFakeTimers()
-      const screen = await renderScreen({ turn: { onEnd } })
+      const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
       expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('1:00')
 
       await pressTiles(screen, [0, 1, 2, 3, 4, 5])

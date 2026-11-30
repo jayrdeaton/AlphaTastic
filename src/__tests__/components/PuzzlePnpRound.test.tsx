@@ -1,6 +1,6 @@
 import { profilesActions } from '@tastic/profile'
 import { act, fireEvent, render } from '@testing-library/react-native'
-import { JSX } from 'react'
+import { JSX, useEffect } from 'react'
 import { Pressable, Text } from 'react-native'
 import { Portal } from 'react-native-paper'
 
@@ -22,6 +22,12 @@ const FakeBoard = ({ turn }: { turn?: PuzzleTurnProps }): JSX.Element => (
     <Text>End turn</Text>
   </Pressable>
 )
+
+// A board whose player's packs can make no puzzle, as a game's screen reports it.
+const UnavailableBoard = ({ turn }: { turn?: PuzzleTurnProps }): JSX.Element => {
+  useEffect(() => turn?.onUnavailable(), [turn])
+  return <Text>None of your selected packs</Text>
+}
 
 const renderRound = (game: typeof WORD_SEARCH_GAME_ID | typeof JUMBLE_GAME_ID = WORD_SEARCH_GAME_ID) =>
   render(
@@ -92,6 +98,24 @@ describe('PuzzlePnpRound', () => {
     expect(screen.getByText("Player 1's Turn")).toBeTruthy()
     expect(screen.getByTestId('puzzle-turn-message')).toHaveTextContent('Unscramble as many answers as you can in 1:00.')
     expect(screen.queryByLabelText('Player 1: 5 points')).toBeNull()
+  })
+
+  // Otherwise Ready would hand them the same dead board again (the fair pick is still theirs).
+  it("leaves the setup screen on a player whose packs can make no puzzle, and doesn't count the turn", async () => {
+    store.dispatch(roundActions.recordPuzzleTurn({ game: WORD_SEARCH_GAME_ID, seatId: 'p1', points: 5 }))
+    const screen = await render(
+      <Providers>
+        <Portal.Host>
+          <PuzzlePnpRound game={WORD_SEARCH_GAME_ID} Screen={UnavailableBoard} />
+        </Portal.Host>
+      </Providers>
+    )
+    expect(store.getState().round.pnp.session.focusedId).toBe('p1')
+
+    await fireEvent.press(screen.getByText('Ready'))
+
+    expect(store.getState().round.pnp.session.focusedId).toBe('p2')
+    expect(store.getState().round.puzzleSessions[WORD_SEARCH_GAME_ID]?.standings.p2).toBeUndefined()
   })
 
   it('goes back to the setup screen from the card, the points kept', async () => {

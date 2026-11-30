@@ -14,11 +14,12 @@ import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { assignGuess, type CryptogramBoard, type CryptogramGuesses, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
+import { createPlayClock } from '@/utils/playClock'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 
 import { PuzzleKeyboard } from './PuzzleKeyboard'
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
-import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleTurnClock, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
+import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
 
 const COLUMN_MAX_WIDTH = 480
@@ -188,6 +189,8 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   // Hangman's Hint pill: the pack, then the clue, once pressed.
   const [clueShown, setClueShown] = useState(false)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
+  // The solve's time, only while the board is in front of the player (PuzzleStopwatch).
+  const [stopwatch] = useState(createPlayClock)
   const [turnOver, setTurnOver] = useState(false)
   const remainingRef = useRef(turnDurationMs(options))
   const guessesRef = useRef<CryptogramGuesses>({})
@@ -203,7 +206,8 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
     hintsRef.current = 0
     setClueShown(false)
     setElapsedMs(null)
-  }, [draw])
+    stopwatch.reset()
+  }, [draw, stopwatch])
   const endTurn = useCallback(
     (points: number, summary: string, detail?: string) => {
       if (!turn || turnOver) return
@@ -219,10 +223,10 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
       endTurn(crackable.length, `cracked the whole code with ${formatClock(remainingRef.current)} to spare`)
       return
     }
-    const elapsed = Date.now() - startedAt
+    const elapsed = stopwatch.elapsedMs()
     recordSolve(elapsed, hintsRef.current)
     setElapsedMs(elapsed)
-  }, [startedAt, turn, endTurn, crackable, win, playWin, recordSolve])
+  }, [stopwatch, turn, endTurn, crackable, win, playWin, recordSolve])
   // Time's up: the words written out right so far score, and the answer is shown.
   const handleTimeUp = useCallback(() => {
     if (!board) return
@@ -240,7 +244,7 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
     setHints((count) => count + 1)
   }, [])
 
-  if (!board) return <PuzzleUnavailable message='None of your selected packs has enough longer answers for a code.' />
+  if (!board) return <PuzzleUnavailable message='None of your selected packs has enough longer answers for a code.' onShown={turn?.onUnavailable} />
 
   const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
   return (
@@ -249,6 +253,7 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
         <CryptogramBoardView key={startedAt} board={board} frozen={elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} onGuessesChange={handleGuessesChange} />
       </View>
+      <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} />
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={`${board.answer}, cracked${help} in ${formatElapsed(elapsedMs)}.`} onNext={newPuzzle} /> : null}
     </PuzzleBoardFrame>
   )

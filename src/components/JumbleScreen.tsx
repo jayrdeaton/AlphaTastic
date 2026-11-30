@@ -15,10 +15,11 @@ import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { clearJumbleSlot, clearJumbleSlots, drawJumbleRound, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, type JumbleRound, type JumbleSlots, placeJumbleTile, revealJumbleLetter } from '@/utils/jumble'
+import { createPlayClock } from '@/utils/playClock'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
-import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleTurnClock, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
+import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleSettingsOpen } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
 
 const COLUMN_MAX_WIDTH = 480
@@ -190,6 +191,8 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
   const [clueShown, setClueShown] = useState(false)
   const [advancing, setAdvancing] = useState(false)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
+  // The solve's time, only while the board is in front of the player (PuzzleStopwatch).
+  const [stopwatch] = useState(createPlayClock)
   const [solvedCount, setSolvedCount] = useState(0)
   const [turnOver, setTurnOver] = useState(false)
   const remainingRef = useRef(turnDurationMs(options))
@@ -213,8 +216,9 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     setClueShown(false)
     setAdvancing(false)
     setElapsedMs(null)
+    stopwatch.reset()
     setSolvedCount(0)
-  }, [draw])
+  }, [draw, stopwatch])
 
   const endTurn = useCallback(
     (points: number, summary: string, detail?: string) => {
@@ -238,10 +242,10 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
       endTurn(total, `unscrambled all ${total} with ${formatClock(remainingRef.current)} to spare`)
       return
     }
-    const elapsed = Date.now() - startedAt
+    const elapsed = stopwatch.elapsedMs()
     recordSolve(elapsed, hintsRef.current)
     setElapsedMs(elapsed)
-  }, [index, total, startedAt, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve])
+  }, [index, total, stopwatch, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve])
   // Time's up: the answer on the board, unless it was just unscrambled, is shown with the score.
   const handleTimeUp = useCallback(() => {
     const unfinished = !advancing ? round?.puzzles[index] : undefined
@@ -262,7 +266,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     return `You unscrambled all ${total}${help} in ${formatElapsed(elapsedMs ?? 0)}.`
   }, [hints, total, elapsedMs])
 
-  if (!round) return <PuzzleUnavailable message='None of your selected packs has enough answers of the right length.' />
+  if (!round) return <PuzzleUnavailable message='None of your selected packs has enough answers of the right length.' onShown={turn?.onUnavailable} />
 
   const puzzle = round.puzzles[index]
   return (
@@ -274,6 +278,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
         </Text>
         <JumbleBoard key={`${startedAt}:${puzzle.id}`} puzzle={puzzle} frozen={advancing || elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} />
       </View>
+      <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} />
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={message} onNext={newRound} /> : null}
     </PuzzleBoardFrame>
   )
