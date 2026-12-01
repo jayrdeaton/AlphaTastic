@@ -1,7 +1,7 @@
 {
   "configVersion": 0,
   "apple": {
-    "version": "1.1.0",
+    "version": "1.2.0",
     "copyright": "2026 Infinite Token LLC",
     "categories": [
       [
@@ -13,18 +13,21 @@
     "info": {
       "en-US": {
         "title": "AlphaTastic",
-        "subtitle": "Classic Hangman. No Ads.",
-        "description": "The classic word-guessing game, with 19k+ puzzles across 50+ packs and no ads or accounts.\n\n• Opens straight into a puzzle\n• Packs from Countries and Football Teams to Movies, TV Shows, and Songs\n• Easy, Medium, and Hard puzzles, with optional hints\n• Pass & Play: write a word, hand off the phone, and let a friend guess\n• Make your own packs and share them as a file\n• Ten art styles, from Classic to Balloons and Hourglass\n• Stats and 34 achievements\n• Plays offline\n\nPart of the Tastic family of games.\n\nOpen source on GitHub: https://github.com/jayrdeaton/AlphaTastic",
+        "subtitle": "Hangman & Word Games. No Ads.",
+        "promoText": "Hangman, Word Search, Jumble and Cryptogram in one app. Play alone or pass the phone around, with no ads and no tracking.",
+        "description": "Four word games in one app: Hangman, Word Search, Jumble and Cryptogram, with 19k+ puzzles across 50+ packs. No ads, no accounts.\n\n• Hangman: the classic. Guess the word before the drawing is finished\n• Word Search: find every word hidden in a grid themed by your packs\n• Jumble: put the letters back in order to spell the answers\n• Cryptogram: crack the letter code to reveal the answer\n• Packs from Countries and Football Teams to Movies, TV Shows, and Songs\n• Easy, Medium, and Hard puzzles, with optional hints\n• Pass & Play: take turns in any game, or write words for each other in Hangman\n• Make your own packs and share them as a file\n• Eight art styles in Hangman, from Classic to Balloons and Hourglass\n• Stats and 34 achievements\n• Plays offline\n\nPart of the Tastic family of games.\n\nOpen source on GitHub: https://github.com/jayrdeaton/AlphaTastic",
         "keywords": [
-          "word",
-          "guess",
+          "search",
+          "jumble",
+          "cryptogram",
+          "cipher",
           "puzzle",
+          "letters",
+          "guess",
           "spelling",
           "vocabulary",
-          "letters",
           "trivia",
           "brain",
-          "pass and play",
           "offline"
         ],
         "marketingUrl": "https://games.infinitetoken.com/alphatastic",

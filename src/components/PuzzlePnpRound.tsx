@@ -1,3 +1,4 @@
+import { useGuideCovering } from '@tastic/shell'
 import { useIsFocused } from 'expo-router'
 import { type ComponentType, JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector, useStore } from 'react-redux'
@@ -14,7 +15,6 @@ import { getSeatIdentity } from '@/utils/pnpSession'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 import { getPuzzleSession, getPuzzleStandingRows, hasPuzzleTurns, pickPuzzleTurn } from '@/utils/puzzleSession'
 
-import { useGuideCovering } from './GameStartGuide'
 import { formatClock } from './PuzzleScreenParts'
 import { PuzzleTurnCard } from './PuzzleTurnCard'
 

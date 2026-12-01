@@ -127,10 +127,11 @@ describe('WordSearchScreen', () => {
 
     await act(async () => jest.advanceTimersByTime(2000))
     expect(getByText('Puzzle Solved!')).toBeTruthy()
-    expect(queryByTestId('fireworks')).toBeNull()
+    expect(queryByTestId('fireworks')).toBeTruthy()
 
     await fireEvent.press(getByText('Next Puzzle'))
     expect(queryByText('Puzzle Solved!')).toBeNull()
+    expect(queryByTestId('fireworks')).toBeNull()
     expect(mockGrid.board).not.toBe(first)
     expect(mockGrid.disabled).toBe(false)
     expect(getByTestId('word-search-progress')).toHaveTextContent(`0 of ${mockGrid.board.words.length} found`)

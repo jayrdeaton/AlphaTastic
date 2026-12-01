@@ -1,7 +1,7 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
 import { Button } from '@rific/feedback-press'
 import { ConfirmDialog, CornerActionButtons } from '@tastic/hud/chrome'
-import { SettingsDialog } from '@tastic/shell'
+import { SettingsDialog, useGuideCovering } from '@tastic/shell'
 import { useIsFocused } from 'expo-router'
 import { createContext, JSX, type ReactNode, type RefObject, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -14,7 +14,6 @@ import { safeBack } from '@/utils/navigation'
 import { createPlayClock, type PlayClock } from '@/utils/playClock'
 import { gameShell } from '@/utils/webLayout'
 
-import { useGuideCovering } from './GameStartGuide'
 import { PuzzleInfoRow, type PuzzleInfoRowProps } from './PuzzleInfoRow'
 import { ReadableAccent } from './ReadableAccent'
 
@@ -28,10 +27,12 @@ export const formatElapsed = (ms: number): string => {
 }
 
 // How a puzzle game ends: fireworks, then a card with Next Puzzle and Back (to its setup screen, as the
-// header's arrow goes). Mounted once it's solved.
+// header's arrow goes), the fireworks going on behind it until one is picked, as in Hangman (Jay,
+// 2026-11-30). Mounted once it's solved, and gone with Next Puzzle's new board.
 export const PuzzleSolvedCelebration = ({ message, onNext }: { message: string; onNext: () => void }): JSX.Element => {
   const theme = useTheme()
   const [cardVisible, setCardVisible] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const [celebrationCycle, setCelebrationCycle] = useState(0)
 
   useEffect(() => {
@@ -39,15 +40,21 @@ export const PuzzleSolvedCelebration = ({ message, onNext }: { message: string; 
     return () => clearTimeout(timeout)
   }, [])
 
+  // The web keeps a left screen mounted, so leaving takes the fireworks down itself.
+  const handleBack = () => {
+    setLeaving(true)
+    safeBack()
+  }
+
   return (
     <>
-      {!cardVisible ? (
+      {!leaving ? (
         <Portal>
           <CelebrationView key={celebrationCycle} colors={[theme.colors.primary, theme.colors.secondary, theme.colors.tertiary]} dark={theme.dark} onComplete={() => setCelebrationCycle((cycle) => cycle + 1)} />
         </Portal>
       ) : null}
       <ReadableAccent>
-        <ConfirmDialog visible={cardVisible} icon='trophy' title='Puzzle Solved!' message={message} confirmLabel='Next Puzzle' cancelLabel='Back' onConfirm={onNext} onCancel={safeBack} />
+        <ConfirmDialog visible={cardVisible && !leaving} icon='trophy' title='Puzzle Solved!' message={message} confirmLabel='Next Puzzle' cancelLabel='Back' onConfirm={onNext} onCancel={handleBack} />
       </ReadableAccent>
     </>
   )

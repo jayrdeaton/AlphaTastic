@@ -1,5 +1,5 @@
 import { CornerActionButtons } from '@tastic/hud/chrome'
-import { SettingsDialog } from '@tastic/shell'
+import { SettingsDialog, useGuideCovering } from '@tastic/shell'
 import { router, useFocusEffect, useIsFocused } from 'expo-router'
 import { type ComponentProps, JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BackHandler, Keyboard, StyleSheet, View } from 'react-native'
@@ -37,7 +37,6 @@ import { getCompletedBuiltInPackKeys, getPuzzleUnlockMap, getUnlockedCountForPac
 import { gameShell } from '@/utils/webLayout'
 
 import { Game, type LossDetails, type SolveDetails } from './Game'
-import { useGuideCovering } from './GameStartGuide'
 import { PnpHandoffDialog } from './PnpHandoffDialog'
 import { PnpWordPrompt } from './PnpWordPrompt'
 import { type CategoryProgress, type PnpRoundSummary } from './RoundEndDialog'
@@ -620,7 +619,7 @@ export const GameScreen = ({ mode, door = mode }: GameScreenProps): JSX.Element 
   }, [])
   const handleDismissSettings = useCallback(() => setSettingsOpen(false), [])
 
-  // Locked while Settings or How to Play (GameStartGuide) is up, and while this screen isn't the one showing: the web keeps a screen
+  // Locked while Settings or How to Play (useGuideCovering) is up, and while this screen isn't the one showing: the web keeps a screen
   // mounted after it's left, and Game's keyboard listener is on the window, so a letter typed anywhere
   // else would otherwise guess in this round.
   const locked = !focused || settingsOpen || guideCovering

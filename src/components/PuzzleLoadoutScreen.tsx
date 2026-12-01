@@ -226,7 +226,7 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game:
 // A puzzle game's own setup screen, from its card on Home: who's playing, a picture of the game, its
 // settings (each player's own), the packs its puzzles come from and Ready. No title, as Hangman's page
 // has none (Jay, 2026-11-19): the picture and the pills say which game it is.
-export const PuzzleLoadoutScreen = ({ game }: { game: PuzzleGameId }): JSX.Element => {
+export const PuzzleLoadoutScreen = ({ game, onShowHowToPlay }: { game: PuzzleGameId; onShowHowToPlay?: () => void }): JSX.Element => {
   const focused = useIsFocused()
   const dispatch = useDispatch()
   const theme = useTheme()
@@ -253,7 +253,7 @@ export const PuzzleLoadoutScreen = ({ game }: { game: PuzzleGameId }): JSX.Eleme
   const handleReady = useCallback(() => router.push(puzzleGameHref(game, session.players.length > 1 ? 'pnp' : undefined)), [game, session.players.length])
 
   return (
-    <LoadoutShell game={game} closeOverlay={closeOverlay} closeAllOverlays={closePacks} centerAction={<IconButton icon='account-plus' iconColor={theme.colors.onSurface} size={24} onPress={handleAdd} disabled={session.players.length >= MAX_PNP_PLAYERS} hitSlop={4} accessibilityLabel='Add player' />} overlays={<PacksScreen ref={packsRef} visible={packsVisible} onDismiss={closePacks} selectedKeys={selectedPackKeys} onChangeSelectedKeys={setSelectedPackKeys} packsVersion={packsVersion} onPacksChanged={refreshCustomPacks} mode={mode} difficulty={difficulty} />}>
+    <LoadoutShell onShowHowToPlay={onShowHowToPlay} closeOverlay={closeOverlay} closeAllOverlays={closePacks} centerAction={<IconButton icon='account-plus' iconColor={theme.colors.onSurface} size={24} onPress={handleAdd} disabled={session.players.length >= MAX_PNP_PLAYERS} hitSlop={4} accessibilityLabel='Add player' />} overlays={<PacksScreen ref={packsRef} visible={packsVisible} onDismiss={closePacks} selectedKeys={selectedPackKeys} onChangeSelectedKeys={setSelectedPackKeys} packsVersion={packsVersion} onPacksChanged={refreshCustomPacks} mode={mode} difficulty={difficulty} />}>
       <PuzzleLoadoutPage game={game} onOpenPacks={openPacks} coveredPacks={packs} onReady={handleReady} />
     </LoadoutShell>
   )

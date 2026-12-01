@@ -3,6 +3,7 @@ import type { Href } from 'expo-router'
 
 import { BoardBackground } from '@/components/BoardBackground'
 import { HangmanAchievementList, statsReset } from '@/components/HangmanStats'
+import { HowToPlay } from '@/components/HowToPlay'
 import { PackHero } from '@/components/PackHero'
 import { PackProviders, PackToaster, useFeedbackSounds, useScreenOptions } from '@/components/PackRoot'
 import { SettingsSections } from '@/components/SettingsSections'
@@ -43,6 +44,7 @@ export const pack: PackDefinition = {
   Backdrop: BoardBackground,
   Provider: PackProviders,
   Toaster: PackToaster,
+  HowToPlay,
   useScreenOptions,
   useFeedbackSounds,
   SettingsSections,
