@@ -1,6 +1,6 @@
 {
   "name": "alphatastic",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "AlphaTastic: an ad-free pack of word games (Hangman, Word Search, Jumble and Cryptogram) built with Expo.",
   "type": "module",

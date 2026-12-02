@@ -2,7 +2,7 @@
   "expo": {
     "name": "AlphaTastic",
     "slug": "Hangman",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "scheme": "alphatastic",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
