@@ -5,9 +5,8 @@ import { useTheme } from 'react-native-paper'
 import Svg, { Line, Path } from 'react-native-svg'
 
 import { glyphWidth, sketchGlyphPath } from '@/modes/shared/sketchLetter'
-import { type GridCell, snapWordSearchSelection, wordSearchCellAt, type WordSearchGrid as Board } from '@/utils/wordSearch'
+import { type FoundWord, type GridCell, snapWordSearchSelection, wordSearchCellAt, type WordSearchGrid as Board } from '@/utils/wordSearch'
 
-export type FoundWord = { id: string; start: GridCell; end: GridCell }
 type Selection = { start: GridCell; end: GridCell }
 
 export type WordSearchGridProps = {

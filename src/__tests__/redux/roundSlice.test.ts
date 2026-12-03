@@ -28,7 +28,8 @@ describe('roundSlice', () => {
       pnp: { id: 0, puzzle: null, guessedLetters: [], hintRevealed: false, phase: null, session: createDefaultPnpSession() },
       activeMode: null,
       activeDoor: null,
-      puzzleSessions: {}
+      puzzleSessions: {},
+      puzzleBoards: {}
     })
   })
 
@@ -834,6 +835,48 @@ describe('the puzzle games’ sessions', () => {
     expect(left.puzzleSessions.wordsearch).toEqual({ standings: { p1: { played: 1, points: 1 } }, lastTurnId: 'p1' })
     expect(left.puzzleSessions.jumble).toEqual({ standings: {}, lastTurnId: null })
     expect(run([roundActions.addPnpPlayer()], left).puzzleSessions.jumble?.standings.p2).toBeUndefined()
+  })
+})
+
+// A puzzle game's waiting puzzle (utils/puzzleBoards.ts). The reducers only file what the board hands
+// them; what's in a board is the screens' and the sanitizer's.
+describe("the puzzle games' boards", () => {
+  const board = (id: string, elapsedMs = 0) => ({ id, options: { grid: 'small' }, elapsedMs, hints: 0, clueShown: false, progress: { board: { size: 1, grid: [['A']], words: [], packKey: 'p', packLabel: 'P' }, found: [] } })
+  const start = (id: string, playerKey = GUEST_PLAYER_KEY) => roundActions.startPuzzleBoard({ game: 'wordsearch', playerKey, board: board(id) })
+  const slot = (state: RoundState, playerKey = GUEST_PLAYER_KEY) => state.puzzleBoards.wordsearch?.[playerKey]
+
+  it("starts a puzzle in the player's slot, in place of whatever was waiting", () => {
+    const state = run([start('a'), start('b'), start('c', OTHER)])
+    expect(slot(state)?.id).toBe('b')
+    expect(slot(state, OTHER)?.id).toBe('c')
+  })
+
+  // A board saving after its puzzle was solved or abandoned (or a newer one started) changes nothing.
+  it('saves and times only the puzzle still in the slot', () => {
+    const saved = run([start('a'), roundActions.savePuzzleBoard({ game: 'wordsearch', playerKey: GUEST_PLAYER_KEY, board: board('a', 5000) }), roundActions.setPuzzleBoardTime({ game: 'wordsearch', playerKey: GUEST_PLAYER_KEY, id: 'a', elapsedMs: 7200.4 })])
+    expect(slot(saved)?.elapsedMs).toBe(7200)
+
+    const stale = run([roundActions.savePuzzleBoard({ game: 'wordsearch', playerKey: GUEST_PLAYER_KEY, board: board('old', 1) }), roundActions.setPuzzleBoardTime({ game: 'wordsearch', playerKey: GUEST_PLAYER_KEY, id: 'old', elapsedMs: 1 })], saved)
+    expect(stale).toBe(saved)
+    expect(run([roundActions.savePuzzleBoard({ game: 'wordsearch', playerKey: OTHER, board: board('x') })]).puzzleBoards).toEqual({})
+  })
+
+  it('clears only the puzzle named', () => {
+    const state = run([start('a')])
+    expect(run([roundActions.clearPuzzleBoard({ game: 'wordsearch', playerKey: GUEST_PLAYER_KEY, id: 'b' })], state)).toEqual(state)
+    expect(slot(run([roundActions.clearPuzzleBoard({ game: 'wordsearch', playerKey: GUEST_PLAYER_KEY, id: 'a' })], state))).toBeUndefined()
+  })
+
+  it("goes with a forgotten player's other waiting rounds, leaving everyone else's", () => {
+    const state = run([start('a'), start('b', OTHER), startSolo({}, OTHER), roundActions.removeSolo(OTHER)])
+    expect(slot(state)?.id).toBe('a')
+    expect(slot(state, OTHER)).toBeUndefined()
+    expect(state.solo[OTHER]).toBeUndefined()
+  })
+
+  it('is left alone by the Pass & Play table and the other games', () => {
+    const state = run([start('a'), roundActions.startPnpSession(), roundActions.recordPuzzleTurn({ game: 'wordsearch', seatId: 'p1', points: 3 }), startSolo()])
+    expect(slot(state)?.id).toBe('a')
   })
 })
 

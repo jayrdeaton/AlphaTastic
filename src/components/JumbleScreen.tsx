@@ -12,10 +12,12 @@ import { useGameHaptics } from '@/hooks/useGameHaptics'
 import { usePackSelection } from '@/hooks/usePackSelection'
 import { usePhysicalKeys } from '@/hooks/usePhysicalKeys'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
+import { usePuzzleSlot } from '@/hooks/usePuzzleSlot'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { clearJumbleSlot, clearJumbleSlots, drawJumbleRound, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, type JumbleRound, type JumbleSlots, placeJumbleTile, revealJumbleLetter } from '@/utils/jumble'
 import { createPlayClock } from '@/utils/playClock'
+import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
@@ -63,22 +65,30 @@ const AnswerSlot = memo(({ index, letter, state, size, disabled, onPress }: Slot
 })
 AnswerSlot.displayName = 'AnswerSlot'
 
-// `canReveal` is false in a Pass & Play turn: revealing letter after letter would win the race.
-type JumbleBoardProps = { puzzle: JumblePuzzle; frozen: boolean; canReveal: boolean; onSolved: () => void; onHint: () => void }
+// The letters placed on an answer and the ones Reveal Letter fixed there, for the saved puzzle.
+type WordProgress = { slots: JumbleSlots; locked: number[] }
 
-// One scrambled answer. Keyed on the word, so each starts clean.
-const JumbleBoard = ({ puzzle, frozen, canReveal, onSolved, onHint }: JumbleBoardProps): JSX.Element => {
+// `canReveal` is false in a Pass & Play turn: revealing letter after letter would win the race.
+// `initial` is the answer as it was left, on a saved puzzle picked back up.
+type JumbleBoardProps = { puzzle: JumblePuzzle; initial?: WordProgress; frozen: boolean; canReveal: boolean; onSolved: () => void; onHint: () => void; onProgress?: (progress: WordProgress) => void }
+
+// One scrambled answer. Keyed on the word, so each starts clean (or as it was left).
+const JumbleBoard = ({ puzzle, initial, frozen, canReveal, onSolved, onHint, onProgress }: JumbleBoardProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
   const focused = useIsFocused()
   const covered = usePuzzleBoardCovered()
   const { wrongGuess } = useGameHaptics()
   const { playWrong } = useSoundEffects()
-  const [slots, setSlots] = useState<JumbleSlots>(() => emptyJumbleSlots(puzzle))
-  const [locked, setLocked] = useState<number[]>([])
+  const [slots, setSlots] = useState<JumbleSlots>(() => initial?.slots ?? emptyJumbleSlots(puzzle))
+  const [locked, setLocked] = useState<number[]>(() => initial?.locked ?? [])
   const solved = isJumbleSolved(puzzle, slots)
   const wrong = isJumbleFull(slots) && !solved
   const disabled = frozen || solved
+
+  useEffect(() => {
+    onProgress?.({ slots, locked })
+  }, [slots, locked, onProgress])
 
   const commit = useCallback(
     (next: JumbleSlots) => {
@@ -165,10 +175,14 @@ const JumbleBoard = ({ puzzle, frozen, canReveal, onSolved, onHint }: JumbleBoar
   )
 }
 
-type Game = { round: JumbleRound | null; startedAt: number }
+// The round on the board, and the settings it was drawn with (saved with it).
+type Game = { id: string; round: JumbleRound | null; options: Record<string, string> }
+// The answer on the board as it stands, by its place in the round.
+type BoardWord = WordProgress & { index: number }
 
 // A prototype: a run of scrambled answers from one of the active player's packs. Their settings say how
-// many and how long (see jumble.ts). Nothing is saved yet, and it adds to no stats.
+// many and how long (see jumble.ts). It's saved as it's played (usePuzzleSlot): leaving keeps it, the
+// answer on the board as it was, and the next board picks it back up.
 //
 // A Pass & Play turn (`turn`, see PuzzlePnpRound) is a race: a point for every answer unscrambled before
 // the turn player's timer runs out, and unscrambling them all ends it early.
@@ -180,23 +194,29 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
   const { correctGuess, win } = useGameHaptics()
   const { playCorrect, playWin } = useSoundEffects()
   const recordSolve = useRecordPuzzleSolve(JUMBLE_GAME_ID)
-  const draw = useCallback((): Game => ({ round: drawJumbleRound(selectedPackKeys, options), startedAt: Date.now() }), [selectedPackKeys, options])
-  const [game, setGame] = useState(draw)
-  const [index, setIndex] = useState(0)
-  const [hints, setHints] = useState(0)
+  const slot = usePuzzleSlot(JUMBLE_GAME_ID, !turn)
+  const draw = useCallback((): Game => ({ id: newPuzzleBoardId(), round: drawJumbleRound(selectedPackKeys, options), options: puzzleShapeOf(options) }), [selectedPackKeys, options])
+  // The player's waiting puzzle, if there's one to pick back up (never in a Pass & Play turn).
+  const [saved] = useState(() => slot.pickUp(options, selectedPackKeys))
+  const [game, setGame] = useState<Game>(() => (saved ? { id: saved.id, round: saved.progress.round, options: saved.options } : draw()))
+  const [index, setIndex] = useState(() => saved?.progress.index ?? 0)
+  const [hints, setHints] = useState(() => saved?.hints ?? 0)
   // The same count, current the moment a hint is taken: a hint that places the last letter solves the
   // puzzle in the same press, before the state above has caught up, and the stats must count it.
-  const hintsRef = useRef(0)
+  const hintsRef = useRef(hints)
   // Hangman's Hint pill: the pack, then each answer's clue, once pressed (it stays open for the round).
-  const [clueShown, setClueShown] = useState(false)
+  const [clueShown, setClueShown] = useState(() => saved?.clueShown ?? false)
   const [advancing, setAdvancing] = useState(false)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   // The solve's time, only while the board is in front of the player (PuzzleStopwatch).
-  const [stopwatch] = useState(createPlayClock)
-  const [solvedCount, setSolvedCount] = useState(0)
+  const [stopwatch] = useState(() => createPlayClock(saved?.elapsedMs))
+  const [solvedCount, setSolvedCount] = useState(() => saved?.progress.index ?? 0)
   const [turnOver, setTurnOver] = useState(false)
   const remainingRef = useRef(turnDurationMs(options))
-  const { round, startedAt } = game
+  // The answer on the board as the board reports it, and how a saved one was left (its first board).
+  const [word, setWord] = useState<BoardWord | null>(() => (saved ? { index: saved.progress.index, slots: saved.progress.slots, locked: saved.progress.locked } : null))
+  const [resumedWord] = useState(word)
+  const { round } = game
   const total = round?.puzzles.length ?? 0
 
   useEffect(() => {
@@ -210,6 +230,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
 
   const newRound = useCallback(() => {
     setGame(draw())
+    setWord(null)
     setIndex(0)
     setHints(0)
     hintsRef.current = 0
@@ -244,8 +265,9 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     }
     const elapsed = stopwatch.elapsedMs()
     recordSolve(elapsed, hintsRef.current)
+    slot.clear(game.id)
     setElapsedMs(elapsed)
-  }, [index, total, stopwatch, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve])
+  }, [index, total, stopwatch, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve, slot, game.id])
   // Time's up: the answer on the board, unless it was just unscrambled, is shown with the score.
   const handleTimeUp = useCallback(() => {
     const unfinished = !advancing ? round?.puzzles[index] : undefined
@@ -261,6 +283,21 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     hintsRef.current += 1
     setHints((count) => count + 1)
   }, [])
+  const handleProgress = useCallback((progress: WordProgress) => setWord({ index, ...progress }), [index])
+
+  // Kept as it's played, until it's solved. An answer just unscrambled is saved as the next one, untouched,
+  // so a puzzle picked back up never comes back on an answer already done.
+  useEffect(() => {
+    const puzzle = round?.puzzles[index]
+    if (!round || !puzzle || elapsedMs !== null) return
+    const next = advancing ? index + 1 : index
+    const current = !advancing && word?.index === index ? word : null
+    if (next >= total) return
+    const progress = { round, index: next, slots: current?.slots ?? emptyJumbleSlots(round.puzzles[next]), locked: current?.locked ?? [] }
+    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, clueShown, progress })
+  }, [slot, game, round, index, advancing, word, total, hints, clueShown, elapsedMs, stopwatch])
+  const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
+
   const message = useMemo(() => {
     const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
     return `You unscrambled all ${total}${help} in ${formatElapsed(elapsedMs ?? 0)}.`
@@ -276,9 +313,9 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
         <Text testID='jumble-progress' variant='labelLarge' style={[styles.centerText, { color: colors.onSurfaceVariant }]}>
           Answer {index + 1} of {total}
         </Text>
-        <JumbleBoard key={`${startedAt}:${puzzle.id}`} puzzle={puzzle} frozen={advancing || elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} />
+        <JumbleBoard key={`${game.id}:${index}`} puzzle={puzzle} initial={resumedWord?.index === index && game.id === saved?.id ? resumedWord : undefined} frozen={advancing || elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} onProgress={turn ? undefined : handleProgress} />
       </View>
-      <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} />
+      <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} onStop={keepTime} />
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={message} onNext={newRound} /> : null}
     </PuzzleBoardFrame>
   )

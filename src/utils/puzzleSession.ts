@@ -1,6 +1,6 @@
 import type { Profile } from '@tastic/profile'
 
-import type { PuzzleGameId } from '@/constants/games'
+import { PUZZLE_GAME_IDS, type PuzzleGameId } from '@/constants/games'
 
 import { getSeatIdentity, pickFairGuesser, type PnpPlayer } from './pnpSession'
 
@@ -9,8 +9,9 @@ import { getSeatIdentity, pickFairGuesser, type PnpPlayer } from './pnpSession'
 // Search), answer unscrambled (Jumble) or code word cracked (Cryptogram) before time runs out.
 //
 // It plays at Hangman's table (the same seats, round.pnp.session.players) but keeps its own standings,
-// one session per game, so a puzzle game never touches Hangman's standings, turn or word waiting. Not
-// saved, like the puzzle boards themselves: a relaunch starts every puzzle session over.
+// one session per game, so a puzzle game never touches Hangman's standings, turn or word waiting. Saved
+// with the round (since 2026-12-03, when the boards were), so a relaunch back to the table keeps the
+// points; the turn under way when the app went isn't, and its player is the fair pick again.
 export type PuzzleStanding = { played: number; points: number }
 export type PuzzleSession = { standings: Record<string, PuzzleStanding>; lastTurnId: string | null }
 export type PuzzleSessions = Partial<Record<PuzzleGameId, PuzzleSession>>
@@ -35,3 +36,24 @@ export const getPuzzleStandingRows = (players: PnpPlayer[], session: PuzzleSessi
 
 // A seat's points in every puzzle game: what leaves with it, or carries over to whoever sits there next.
 export const seatHasPuzzleTurns = (sessions: PuzzleSessions, seatId: string): boolean => Object.values(sessions).some((session) => session && getPuzzleStanding(session, seatId).played > 0)
+
+const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+// Each game's stored session, checked before it's trusted: a standing only for a seat at the table
+// (`seatIds`) that has played, and the last turn's seat only while it's still there.
+export const sanitizePuzzleSessions = (value: unknown, seatIds: readonly string[]): PuzzleSessions => {
+  const sessions: PuzzleSessions = {}
+  if (!isRecord(value)) return sessions
+  for (const game of PUZZLE_GAME_IDS) {
+    const stored = value[game]
+    if (!isRecord(stored)) continue
+    const standings: Record<string, PuzzleStanding> = {}
+    for (const [seatId, standing] of Object.entries(isRecord(stored.standings) ? stored.standings : {})) {
+      if (seatIds.includes(seatId) && isRecord(standing) && isCount(standing.played) && isCount(standing.points) && standing.played > 0) standings[seatId] = { played: standing.played, points: standing.points }
+    }
+    const lastTurnId = typeof stored.lastTurnId === 'string' && seatIds.includes(stored.lastTurnId) ? stored.lastTurnId : null
+    if (Object.keys(standings).length > 0 || lastTurnId) sessions[game] = { standings, lastTurnId }
+  }
+  return sessions
+}

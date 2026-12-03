@@ -1,4 +1,4 @@
-import { JSX, useCallback, useRef, useState } from 'react'
+import { JSX, useCallback, useEffect, useRef, useState } from 'react'
 import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -7,15 +7,20 @@ import { WORD_SEARCH_GAME_ID } from '@/constants/games'
 import { useGameHaptics } from '@/hooks/useGameHaptics'
 import { usePackSelection } from '@/hooks/usePackSelection'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
+import { usePuzzleSlot } from '@/hooks/usePuzzleSlot'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { createPlayClock } from '@/utils/playClock'
+import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
 import { turnDurationMs } from '@/utils/puzzleOptions'
-import { drawWordSearch, findSelectedWord, type GridCell, type WordSearchBoard } from '@/utils/wordSearch'
+import { drawWordSearch, findSelectedWord, type FoundWord, type GridCell, type WordSearchBoard } from '@/utils/wordSearch'
 
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
 import { formatClock, formatElapsed, PUZZLE_CLOCK_HEIGHT, PUZZLE_TOP_HEIGHT, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable } from './PuzzleScreenParts'
-import { type FoundWord, WordSearchGrid } from './WordSearchGrid'
+import { WordSearchGrid } from './WordSearchGrid'
+
+// The grid on the board, and the settings it was drawn with (saved with it).
+type Game = { id: string; board: WordSearchBoard | null; options: Record<string, string> }
 
 const COLUMN_MAX_WIDTH = 480
 const GUTTER = 16
@@ -25,7 +30,8 @@ const PROGRESS_HEIGHT = 36
 
 // A prototype of Word Search, built to find out whether grids themed by the packs are fun. A grid comes
 // from one of the active player's selected packs, and their settings set its size and directions
-// (see wordSearch.ts). Nothing is saved yet: leaving drops the puzzle, and it adds to no stats.
+// (see wordSearch.ts). It's saved as it's played (usePuzzleSlot): leaving keeps it for later, and the
+// next board picks it back up.
 //
 // A Pass & Play turn (`turn`, see PuzzlePnpRound) is a race: a point for every word found before the
 // turn player's timer runs out, and finding them all ends it early.
@@ -38,13 +44,18 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const { correctGuess, win } = useGameHaptics()
   const { playCorrect, playWin } = useSoundEffects()
   const recordSolve = useRecordPuzzleSolve(WORD_SEARCH_GAME_ID)
+  const slot = usePuzzleSlot(WORD_SEARCH_GAME_ID, !turn)
 
-  const draw = useCallback((): WordSearchBoard | null => drawWordSearch(selectedPackKeys, options), [selectedPackKeys, options])
-  const [board, setBoard] = useState(draw)
-  const [found, setFound] = useState<FoundWord[]>([])
+  // A new grid, with the settings it's drawn with, saved with it.
+  const draw = useCallback((): Game => ({ id: newPuzzleBoardId(), board: drawWordSearch(selectedPackKeys, options), options: puzzleShapeOf(options) }), [selectedPackKeys, options])
+  // The player's waiting puzzle, if there's one to pick back up (never in a Pass & Play turn).
+  const [saved] = useState(() => slot.pickUp(options, selectedPackKeys))
+  const [game, setGame] = useState<Game>(() => (saved ? { id: saved.id, board: saved.progress.board, options: saved.options } : draw()))
+  const [found, setFound] = useState<FoundWord[]>(() => saved?.progress.found ?? [])
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   // The solve's time, only while the board is in front of the player (PuzzleStopwatch).
-  const [stopwatch] = useState(createPlayClock)
+  const [stopwatch] = useState(() => createPlayClock(saved?.elapsedMs))
+  const { board } = game
   const [measured, setMeasured] = useState<{ width: number; height: number } | null>(null)
   const [turnOver, setTurnOver] = useState(false)
   const remainingRef = useRef(turnDurationMs(options))
@@ -62,11 +73,18 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const handleTimeUp = useCallback(() => endTurn(found.length, `found ${found.length} of ${board?.words.length ?? 0} words`), [endTurn, found.length, board])
 
   const newPuzzle = useCallback(() => {
-    setBoard(draw())
+    setGame(draw())
     setFound([])
     setElapsedMs(null)
     stopwatch.reset()
   }, [draw, stopwatch])
+
+  // Kept as it's played, until it's solved.
+  useEffect(() => {
+    if (!board || elapsedMs !== null) return
+    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints: 0, clueShown: false, progress: { board, found } })
+  }, [slot, game, board, found, elapsedMs, stopwatch])
+  const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
 
   const handleSelect = useCallback(
     (start: GridCell, end: GridCell) => {
@@ -93,9 +111,10 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
       }
       const elapsed = stopwatch.elapsedMs()
       recordSolve(elapsed, 0)
+      slot.clear(game.id)
       setElapsedMs(elapsed)
     },
-    [board, found, stopwatch, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve]
+    [board, found, stopwatch, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve, slot, game.id]
   )
 
   const handleLayout = useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => setMeasured({ width: layout.width, height: layout.height }), [])
@@ -137,7 +156,7 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
         </View>
       </View>
 
-      <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} />
+      <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} onStop={keepTime} />
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={`You found all ${words.length} in ${formatElapsed(elapsedMs)}.`} onNext={newPuzzle} /> : null}
     </PuzzleBoardFrame>
   )

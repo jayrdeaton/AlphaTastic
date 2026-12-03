@@ -11,7 +11,7 @@ import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { roundActions } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
 import { DEFAULT_THEME, getLiveTheme, setLiveTheme } from '@/utils/liveTheme'
-import { gameHref, loadoutHref } from '@/utils/navigation'
+import { gameHref, loadoutHref, puzzleGameHref } from '@/utils/navigation'
 
 const resumeHref = (id: string): Href | null | undefined => pack.resumeHref?.(id)
 
@@ -91,10 +91,16 @@ describe('the pack', () => {
     }
   })
 
-  // The puzzle games' rounds aren't saved yet, so there's nothing to come back to.
-  it('comes back to Hangman after a cold launch, and only Hangman', () => {
-    expect(games.map((game) => Boolean(game.resumable))).toEqual([true, false, false, false])
-    expect(resumeHref(WORD_SEARCH_GAME_ID)).toBeNull()
+  // Every game's board is saved as it's played (the puzzle games' since 2026-12-03), so a cold launch
+  // comes back to whichever was open.
+  it('comes back to any game after a cold launch', () => {
+    expect(games.map((game) => Boolean(game.resumable))).toEqual([true, true, true, true])
+  })
+
+  it("goes back to a puzzle game's saved puzzle, or to its table when a turn was open", () => {
+    expect(resumeHref(WORD_SEARCH_GAME_ID)).toEqual(puzzleGameHref(WORD_SEARCH_GAME_ID))
+    store.dispatch(roundActions.setActiveMode('pnp'))
+    expect(resumeHref(WORD_SEARCH_GAME_ID)).toEqual(puzzleGameHref(WORD_SEARCH_GAME_ID, 'pnp'))
   })
 
   it('goes back to the Hangman board left open, in the mode it was played from', () => {

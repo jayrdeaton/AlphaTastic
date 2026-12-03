@@ -11,6 +11,7 @@ import { useDispatch, useSelector, useStore } from 'react-redux'
 
 import { JUMBLE_GAME_ID, type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
 import { actionType } from '@/constants/typography'
+import { useActivePlayer } from '@/hooks/useActivePlayer'
 import { useCatalogActions, useCatalogVersions } from '@/hooks/useCatalog'
 import { usePackSelection } from '@/hooks/usePackSelection'
 import { usePlayerData } from '@/hooks/usePlayerData'
@@ -18,6 +19,7 @@ import { useProfilesActions } from '@/hooks/useProfiles'
 import { usePuzzleDefaults } from '@/hooks/usePuzzleDefaults'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { usePuzzleUnlocks } from '@/hooks/usePuzzleUnlocks'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { roundActions } from '@/redux/roundSlice'
 import type { RootState } from '@/redux/store'
 import { describeCryptogram } from '@/utils/cryptogram'
@@ -26,6 +28,7 @@ import { puzzleGameHref } from '@/utils/navigation'
 import { getSeatPlayer, getSeatPlayerKey } from '@/utils/packTurns'
 import { GUEST_PLAYER_KEY } from '@/utils/players'
 import { getSeatIdentity, getStanding, guestName, MAX_PNP_PLAYERS, type PnpStanding } from '@/utils/pnpSession'
+import { isPuzzleStarted, pickUpPuzzleBoard } from '@/utils/puzzleBoards'
 import { type CryptogramOptions, type JumbleOptions, PUZZLE_GAME_SETUP, turnDurationMs, type WordSearchOptions } from '@/utils/puzzleOptions'
 import { getPuzzleSession, hasPuzzleTurns, pickPuzzleTurn, seatHasPuzzleTurns } from '@/utils/puzzleSession'
 import { getPnpRemovalLoss } from '@/utils/roundState'
@@ -57,8 +60,9 @@ const isSettingOpen = (openId: string | null) => openId?.startsWith(SETTING_PICK
 // The seats' badges show points here, never Hangman's standings.
 const NO_STANDINGS: Record<string, PnpStanding> = {}
 
-// A confirm waiting on its answer: a seat leaving, a seat switching players, or New session.
-type PendingConfirm = { kind: 'remove'; id: string; message: string } | { kind: 'switch'; id: string; profile: Profile | null; title: string; message: string } | { kind: 'clear'; message: string }
+// A confirm waiting on its answer: a seat leaving, a seat switching players, New session, or a started
+// puzzle abandoned for a new one.
+type PendingConfirm = { kind: 'remove'; id: string; message: string } | { kind: 'switch'; id: string; profile: Profile | null; title: string; message: string } | { kind: 'clear' | 'abandon'; message: string }
 
 // A group lifted over the page's tap catcher while a popover it holds is open, so the popover takes its
 // own taps (zIndex only orders one parent's children).
@@ -77,10 +81,18 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game:
   const profiles = useSelector((state: RootState) => state.profiles)
   const puzzleSession = useSelector((state: RootState) => getPuzzleSession(state.round.puzzleSessions, game))
   const { options, setOption } = usePuzzleOptions(game)
+  const { key: playerKey } = useActivePlayer()
+  const { selectedPackKeys } = usePackSelection()
+  const waiting = useSelector((state: RootState) => state.round.puzzleBoards[game]?.[playerKey])
   const { selectedPacks, manifest, totalUnlocked, totalAvailable, overallProgress } = coveredPacks
   const values = options as unknown as Record<string, string>
   const padding = { paddingTop: insets.top + CORNER_BAND_HEIGHT + GAP / 2, paddingBottom: insets.bottom + GAP / 2 }
   const table = session.players.length > 1
+  // Playing alone, the player's waiting puzzle: Ready picks it back up (one started, or one untouched and
+  // still in step with their settings and packs), and one started can be abandoned for a new one, which
+  // counts as a loss (Jay, 2026-12-03, as in Hangman).
+  const resumes = !table && pickUpPuzzleBoard(game, waiting, options, selectedPackKeys) !== null
+  const started = !table && waiting !== undefined && isPuzzleStarted(game, waiting)
   const played = hasPuzzleTurns(puzzleSession)
   const points = useMemo(() => Object.fromEntries(Object.entries(puzzleSession.standings).map(([seatId, standing]) => [seatId, standing.points])), [puzzleSession])
   const [confirm, setConfirm] = useState<PendingConfirm | null>(null)
@@ -150,12 +162,22 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game:
   const handleReorder = useCallback((seatIds: string[]) => dispatch(roundActions.reorderPnpPlayers(seatIds)), [dispatch])
   // This game's New session: everyone's points in it start over. Hangman's session is its own page's.
   const openNewSession = useCallback(() => setConfirm({ kind: 'clear', message: `Everyone's points in ${title} start over.` }), [title])
+  const openAbandon = useCallback(() => setConfirm({ kind: 'abandon', message: "You've already started this one. Starting a new puzzle will count it as a loss." }), [])
+  // The loss goes to whoever's puzzle it was, then the board draws a new one.
+  const abandon = useCallback(() => {
+    const state = store.getState()
+    if (!waiting || state.round.puzzleBoards[game]?.[playerKey]?.id !== waiting.id) return
+    dispatch(roundActions.clearPuzzleBoard({ game, playerKey, id: waiting.id }))
+    dispatch(puzzleStatsActions.recordAbandon({ game, profileId: state.activePlayer.profileId }))
+    onReady()
+  }, [store, waiting, game, playerKey, dispatch, onReady])
   const handleConfirm = useCallback(() => {
     if (confirm?.kind === 'remove') removeSeat(confirm.id)
     else if (confirm?.kind === 'switch') seatProfile(confirm.id, confirm.profile)
     else if (confirm?.kind === 'clear') dispatch(roundActions.clearPuzzleSession(game))
+    else if (confirm?.kind === 'abandon') abandon()
     setConfirm(null)
-  }, [confirm, removeSeat, seatProfile, dispatch, game])
+  }, [confirm, removeSeat, seatProfile, dispatch, game, abandon])
   const handleCancel = useCallback(() => setConfirm(null), [])
   const liftPlayers = isSeatPickerOpen(host.openId)
 
@@ -170,9 +192,10 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game:
 
   // Whose turn Ready starts, with two or more at the table.
   const turnSeatId = pickPuzzleTurn(session.players, puzzleSession)
-  // Off with nothing to draw from: a lone player's packs, or the next player's while the page is theirs.
-  // Anyone else's turn shows their page instead (handleReady), as Hangman's does.
-  const readyDisabled = selectedPacks.length === 0 && (!table || turnSeatId === session.focusedId)
+  // Off with nothing to draw from: a lone player's packs (unless a puzzle is waiting), or the next
+  // player's while the page is theirs. Anyone else's turn shows their page instead (handleReady), as
+  // Hangman's does.
+  const readyDisabled = selectedPacks.length === 0 && (table ? turnSeatId === session.focusedId : !resumes)
   // A turn whose player has no pack selected shows the page as theirs, where the packs card says why and
   // Ready is off, rather than starting one that could only fail (LoadoutScreen's playTurn).
   const handleReady = useCallback(() => {
@@ -213,12 +236,20 @@ const PuzzleLoadoutPage = ({ game, onOpenPacks, coveredPacks, onReady }: { game:
         </View>
       </Group>
       <PacksCard packs={selectedPacks} total={manifest.length} progress={overallProgress} unlocked={totalUnlocked} available={totalAvailable} onPress={onOpenPacks} />
-      <Button mode='contained' icon='play' onPress={handleReady} disabled={readyDisabled} accessibilityHint={table ? `Starts ${getSeatIdentity(session.players, turnSeatId, profiles).name}'s turn` : 'Starts a new puzzle'} style={styles.ready} contentStyle={styles.readyContent} labelStyle={actionType}>
-        Ready
-      </Button>
+      <View style={styles.actions}>
+        <Button mode='contained' icon='play' onPress={handleReady} disabled={readyDisabled} accessibilityHint={table ? `Starts ${getSeatIdentity(session.players, turnSeatId, profiles).name}'s turn` : resumes ? 'Continues your puzzle' : 'Starts a new puzzle'} style={styles.ready} contentStyle={styles.readyContent} labelStyle={actionType}>
+          Ready
+        </Button>
+        {started ? (
+          <Button testID='puzzle-new' mode='text' icon='flag-outline' onPress={openAbandon} disabled={selectedPacks.length === 0} accessibilityHint='Abandons your puzzle, counted as a loss'>
+            New Puzzle
+          </Button>
+        ) : null}
+      </View>
       <ConfirmDialog visible={confirm?.kind === 'remove'} icon='account-remove-outline' title={`Remove ${confirm?.kind === 'remove' ? getSeatIdentity(session.players, confirm.id, profiles).name : ''}?`} message={confirm?.message ?? ''} confirmLabel='Remove' cancelLabel='Cancel' onConfirm={handleConfirm} onCancel={handleCancel} destructive />
       <ConfirmDialog visible={confirm?.kind === 'switch'} icon='account-switch-outline' title={confirm?.kind === 'switch' ? confirm.title : ''} message={confirm?.message ?? ''} confirmLabel='Switch' cancelLabel='Cancel' onConfirm={handleConfirm} onCancel={handleCancel} />
       <ConfirmDialog visible={confirm?.kind === 'clear'} icon='restore' title='New Session?' message={confirm?.message ?? ''} confirmLabel='New Session' cancelLabel='Cancel' onConfirm={handleConfirm} onCancel={handleCancel} />
+      <ConfirmDialog visible={confirm?.kind === 'abandon'} icon='flag-outline' title='Abandon This Puzzle?' message={confirm?.message ?? ''} confirmLabel='Abandon' cancelLabel='Cancel' onConfirm={handleConfirm} onCancel={handleCancel} destructive />
     </FadingScrollView>
   )
 }
@@ -260,6 +291,7 @@ export const PuzzleLoadoutScreen = ({ game, onShowHowToPlay }: { game: PuzzleGam
 }
 
 const styles = StyleSheet.create({
+  actions: { alignItems: 'center', alignSelf: 'stretch', gap: 4 },
   flex: { flex: 1 },
   group: { alignItems: 'center', alignSelf: 'stretch' },
   lifted: { zIndex: 2 },

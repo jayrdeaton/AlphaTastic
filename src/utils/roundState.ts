@@ -3,7 +3,9 @@ import type { GameStartPayload } from '@/types/gameSession'
 
 import { guestSeatKey, isGuestSeatKey, isPlayerKey, type PlayerKey } from './players'
 import { getStanding, sanitizePnpSession } from './pnpSession'
+import { sanitizePuzzleBoards } from './puzzleBoards'
 import { findMode } from './puzzleLink'
+import { sanitizePuzzleSessions } from './puzzleSession'
 
 export const toSavedPuzzle = (payload: GameStartPayload): SavedPuzzle => {
   const { mode, ...rest } = payload
@@ -87,11 +89,15 @@ export const sanitizeRoundState = (value: unknown): RoundState => {
   const draft = isRecord(value.pnp) && isRecord(value.pnp.draft) && typeof value.pnp.draft.answer === 'string' && /^[A-Za-z ]*$/.test(value.pnp.draft.answer) && typeof value.pnp.draft.hint === 'string' ? { answer: value.pnp.draft.answer, hint: value.pnp.draft.hint } : undefined
   // Only a count of the round kept with it means anything, so a slot that falls back takes none.
   const session = sanitizePnpSession(isRecord(value.pnp) ? value.pnp.session : undefined, pnpRound ? pnpRound.id : null)
-  const solo = sanitizeSoloRounds(value.solo, new Set(session.players.map((player) => guestSeatKey(player.id))))
+  const seated = new Set(session.players.map((player) => guestSeatKey(player.id)))
+  const solo = sanitizeSoloRounds(value.solo, seated)
   const pnp = pnpRound ? { ...pnpRound, phase, ...(draft && phase === 'authoring' ? { draft } : {}), session } : { ...initialRoundState.pnp, session }
   const activeMode = isPlayMode(value.activeMode) ? value.activeMode : null
   // A game's door is its own unless another was saved with it.
   const activeDoor = activeMode ? (isPlayMode(value.activeDoor) ? value.activeDoor : activeMode) : null
-  // The puzzle games' Pass & Play points are never saved (store.ts), so they always start empty.
-  return { solo, pnp, activeMode, activeDoor, puzzleSessions: {} }
+  const puzzleSessions = sanitizePuzzleSessions(
+    value.puzzleSessions,
+    session.players.map((player) => player.id)
+  )
+  return { solo, pnp, activeMode, activeDoor, puzzleSessions, puzzleBoards: sanitizePuzzleBoards(value.puzzleBoards, seated) }
 }

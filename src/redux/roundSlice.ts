@@ -5,6 +5,7 @@ import type { PuzzleGameId } from '@/constants/games'
 import type { PuzzleSourceMode } from '@/types/gameSession'
 import { isProfileId, type PlayerKey, playerKeyFor } from '@/utils/players'
 import { createDefaultPnpSession, createPlayer, getStanding, guestName, MAX_PNP_PLAYERS, MIN_PNP_PLAYERS, MIN_WRITE_PLAYERS, normalizePlayerName, numberGuests, packTurnRoundKey, pickFairGuesser, pickNextTurn, type PnpSession, seatAfterRemoved, type SeatedProfile, type WordSource } from '@/utils/pnpSession'
+import type { AnySavedPuzzleBoard, PuzzleBoards } from '@/utils/puzzleBoards'
 import type { PuzzleDifficultyTier } from '@/utils/puzzleCatalog'
 import { getPuzzleStanding, type PuzzleSessions } from '@/utils/puzzleSession'
 
@@ -63,14 +64,16 @@ export type RoundState = {
   solo: Record<PlayerKey, SavedRound>
   // The one Pass & Play round on the device, with the session playing it.
   pnp: PnpRound
-  // The game screen that was open when the app last went away, and the door it was played from. Read
-  // once at a cold launch to skip Home and go straight back into that game (see useActiveGame), the
-  // way Solitaire resumes.
+  // The board that was open when the app last went away (Hangman's, or a puzzle game's alone or at the
+  // table), and the door it was played from. Read at a cold launch to skip Home and go straight back
+  // onto that board (games/pack.ts' resumeHref, see useActiveGame), the way Solitaire resumes.
   activeMode: PlayMode | null
   activeDoor: PlayMode | null
   // Each puzzle game's Pass & Play points, played at the same table but apart from Hangman's session
-  // (utils/puzzleSession.ts). Not saved (store.ts leaves it out of the round's blob).
+  // (utils/puzzleSession.ts).
   puzzleSessions: PuzzleSessions
+  // Each player's waiting puzzle in each puzzle game, by game and player key (utils/puzzleBoards.ts).
+  puzzleBoards: PuzzleBoards
 }
 
 export type RoundProgress = { guessedLetters: string[]; hintRevealed: boolean }
@@ -90,7 +93,8 @@ export const initialRoundState: RoundState = {
   pnp: { ...emptyRound(0), phase: null, session: createDefaultPnpSession() },
   activeMode: null,
   activeDoor: null,
-  puzzleSessions: {}
+  puzzleSessions: {},
+  puzzleBoards: {}
 }
 
 // A player's next round id. Ids only have to differ within one player's slot: the game screen keys its
@@ -147,6 +151,10 @@ const syncSeatNames = (session: PnpSession, profiles: SeatedProfile[]): void => 
   }
 }
 
+// One game's boards, by player: the boards' own type tells the game apart (utils/puzzleBoards.ts).
+type PuzzleSlots = Record<PlayerKey, AnySavedPuzzleBoard>
+type PuzzleBoardPayload = PlayerPayload<{ game: PuzzleGameId; board: AnySavedPuzzleBoard }>
+
 const roundSlice = createSlice({
   name: 'round',
   initialState: initialRoundState,
@@ -164,10 +172,38 @@ const roundSlice = createSlice({
       slot.guessedLetters = action.payload.guessedLetters
       slot.hintRevealed = action.payload.hintRevealed
     },
-    // A forgotten profile's waiting round, or a guest seat's once the seat has left the table (see
-    // usePlayerData's forgetPlayer and forgetGuestSeat).
+    // A forgotten profile's waiting rounds, Hangman's and every puzzle game's, or a guest seat's once the
+    // seat has left the table (see usePlayerData's forgetPlayer and forgetGuestSeat).
     removeSolo: (state, action: PayloadAction<PlayerKey>) => {
       delete state.solo[action.payload]
+      for (const slots of Object.values(state.puzzleBoards)) if (slots) delete slots[action.payload]
+    },
+    // A puzzle game's board as the player starts it: a fresh draw in their slot (whatever was waiting
+    // there, untouched, goes), or the one they picked back up.
+    startPuzzleBoard: (state, action: PuzzleBoardPayload) => {
+      const { game, playerKey, board } = action.payload
+      ;((state.puzzleBoards[game] ??= {}) as PuzzleSlots)[playerKey] = board
+    },
+    // The same board as it's played, only while it's still the one in their slot: a board saving after
+    // its puzzle was solved or abandoned changes nothing.
+    savePuzzleBoard: (state, action: PuzzleBoardPayload) => {
+      const { game, playerKey, board } = action.payload
+      const slots = state.puzzleBoards[game] as PuzzleSlots | undefined
+      if (slots?.[playerKey]?.id === board.id) slots[playerKey] = board
+    },
+    // The solve's time so far, as the board's clock stops (the app going to the background, the board
+    // left or covered).
+    setPuzzleBoardTime: (state, action: PlayerPayload<{ game: PuzzleGameId; id: string; elapsedMs: number }>) => {
+      const { game, playerKey, id, elapsedMs } = action.payload
+      const board = state.puzzleBoards[game]?.[playerKey]
+      if (board?.id === id && Number.isFinite(elapsedMs) && elapsedMs >= 0) board.elapsedMs = Math.round(elapsedMs)
+    },
+    // A puzzle solved (the result is in the stats) or abandoned: the slot is empty, and the player's
+    // next board draws a new one.
+    clearPuzzleBoard: (state, action: PlayerPayload<{ game: PuzzleGameId; id: string }>) => {
+      const { game, playerKey, id } = action.payload
+      const slots = state.puzzleBoards[game]
+      if (slots?.[playerKey]?.id === id) delete slots[playerKey]
     },
     // A forgotten profile's Pass & Play seats stay at the table as guests, named for their seats, so the
     // session's standings, writer and guesser carry on unchanged; each seat's own guest plays there now,

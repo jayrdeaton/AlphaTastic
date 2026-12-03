@@ -7,22 +7,24 @@ import { HowToPlay } from '@/components/HowToPlay'
 import { PackHero } from '@/components/PackHero'
 import { PackProviders, PackToaster, useFeedbackSounds, useScreenOptions } from '@/components/PackRoot'
 import { SettingsSections } from '@/components/SettingsSections'
-import { HANGMAN_GAME_ID } from '@/constants/games'
+import { HANGMAN_GAME_ID, isPuzzleGameId } from '@/constants/games'
 import { release } from '@/constants/release'
 import { labelType, TITLE_FONTS, titleType } from '@/constants/typography'
 import { hangman } from '@/games/hangman'
 import { cryptogram, jumble, wordSearch } from '@/games/puzzleGames'
 import { useActivePlayer } from '@/hooks/useActivePlayer'
 import { store, storeSource } from '@/redux/store'
-import { gameHref, loadoutHref } from '@/utils/navigation'
+import { gameHref, loadoutHref, puzzleGameHref } from '@/utils/navigation'
 
 export const games = [hangman, wordSearch, jumble, cryptogram]
 
 // The board a cold launch goes back to: the Hangman game that was open, or its setup page if none is
-// marked (a web page reloaded after leaving the board).
+// marked (a web page reloaded after leaving the board); for a puzzle game, the player's saved puzzle, or
+// the table's next turn when a Pass & Play board was open.
 const resumeHref = (gameId: string): Href | null => {
-  if (gameId !== HANGMAN_GAME_ID) return null
   const { activeMode, activeDoor } = store.getState().round
+  if (isPuzzleGameId(gameId)) return puzzleGameHref(gameId, activeMode === 'pnp' ? 'pnp' : undefined) as unknown as Href
+  if (gameId !== HANGMAN_GAME_ID) return null
   return (activeMode ? gameHref(activeMode, activeDoor ?? activeMode) : loadoutHref()) as unknown as Href
 }
 

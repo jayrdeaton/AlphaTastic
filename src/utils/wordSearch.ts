@@ -13,6 +13,8 @@ export type WordSearchEntry = { id: string; answer: string; letters: string }
 export type PlacedWord = WordSearchEntry & { start: GridCell; end: GridCell }
 export type WordSearchGrid = { size: number; grid: string[][]; words: PlacedWord[] }
 export type WordSearchBoard = WordSearchGrid & { packKey: string; packLabel: string }
+// A word the player found: the word, and the ends of the band they dragged.
+export type FoundWord = { id: string; start: GridCell; end: GridCell }
 
 const ACROSS: WordSearchDirection = [0, 1]
 const DOWN: WordSearchDirection = [1, 0]

@@ -6,6 +6,7 @@ import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
+import { roundActions } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
 import { Providers } from '@/testUtils/Providers'
 import { drawJumbleRound, type JumblePuzzle, type JumbleRound } from '@/utils/jumble'
@@ -49,8 +50,53 @@ describe('JumbleScreen', () => {
     store.dispatch(activePlayerActions.setActivePlayer(null))
     store.dispatch(playerSettingsActions.reset())
     store.dispatch(puzzleStatsActions.reset())
+    store.dispatch(roundActions.reset())
   })
   afterEach(() => jest.useRealTimers())
+
+  // Saved as it's played (Jay, 2026-12-03: a puzzle started and left is picked back up, as in Hangman).
+  describe('the saved puzzle', () => {
+    const waiting = () => store.getState().round.puzzleBoards.jumble?.[GUEST_PLAYER_KEY]
+
+    it('picks a round left part way back up: the answer it was on, its letters, hints and clue', async () => {
+      jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: ROUND.puzzles.slice(0, 2) })
+      jest.useFakeTimers()
+      const first = await renderScreen()
+      // CAT, then the D of DOG and a revealed letter.
+      await pressTiles(first, [0, 1, 2])
+      await nextWord()
+      await pressTiles(first, [0])
+      await fireEvent.press(first.getByText('Reveal Letter'))
+      await fireEvent.press(first.getByLabelText('Show hint'))
+      await first.unmount()
+      expect(waiting()?.progress).toMatchObject({ index: 1, slots: [0, 1, null], locked: [1] })
+
+      jest.mocked(drawJumbleRound).mockClear()
+      const again = await renderScreen()
+      expect(drawJumbleRound).not.toHaveBeenCalled()
+      expect(again.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 2')
+      expect(again.getByLabelText('Answer letter 1, D')).toBeTruthy()
+      expect(again.getByLabelText('Answer letter 2, O')).toBeTruthy()
+      expect(again.getByLabelText('Test Pack. About DOG')).toBeTruthy()
+
+      // Two hints: the letter revealed and the clue opened.
+      await pressTiles(again, [2])
+      expect(store.getState().puzzleStats.device.jumble).toMatchObject({ solved: 1, hints: 2 })
+      expect(waiting()).toBeUndefined()
+    })
+
+    // An answer just unscrambled is saved as the next, so a round picked back up never lands on it.
+    it('saves an answer just unscrambled as the next one, untouched', async () => {
+      jest.useFakeTimers()
+      const screen = await renderScreen()
+      await pressTiles(screen, [0, 1, 2])
+      expect(waiting()?.progress).toMatchObject({ index: 1, slots: [null, null, null], locked: [] })
+      await screen.unmount()
+
+      const again = await renderScreen()
+      expect(again.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
+    })
+  })
 
   // Hangman's pills (Jay, 2026-11-19): the answer's difficulty, and Hint keeping the pack and clue until
   // it's pressed, which counts as a hint.

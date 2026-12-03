@@ -41,7 +41,8 @@ const validRound: RoundState = {
   pnp: { id: 5, puzzle: { phrase: 'CAT', modeId: 'classic', sourceMode: 'custom' }, guessedLetters: [], hintRevealed: false, phase: 'handoff', session: TWO_SEATS },
   activeMode: 'solo',
   activeDoor: 'solo',
-  puzzleSessions: {}
+  puzzleSessions: {},
+  puzzleBoards: {}
 }
 
 beforeEach(() => {
@@ -105,9 +106,10 @@ describe('store', () => {
     for (const key of saved) expect(persistConfig('root').blacklist).not.toContain(key)
   })
 
-  // Like the puzzle games' boards, their Pass & Play points aren't saved: a relaunch starts them over.
-  it("leaves the puzzle games' Pass & Play points out of the saved round", () => {
-    expect(persistConfig('round').blacklist).toEqual(['puzzleSessions'])
+  // The puzzle games' boards are saved as they're played (2026-12-03), and their Pass & Play points with
+  // them, so a relaunch back to the table keeps them.
+  it("saves the puzzle games' boards and Pass & Play points with the round", () => {
+    expect(persistConfig('round').blacklist).toBeUndefined()
   })
 
   // On the web every Tastic game shares games.infinitetoken.com's localStorage, where redux-persist's
@@ -215,7 +217,7 @@ describe("the round slice's migrate", () => {
   it('sanitizes a corrupt stored round slot by slot, keeping its _persist', async () => {
     const corrupt = { solo: { [GUEST_PLAYER_KEY]: { id: 'two', puzzle: null, guessedLetters: [], hintRevealed: false } }, pnp: validRound.pnp, activeMode: 'menu', _persist: PERSIST }
 
-    await expect(migrateRound(corrupt)).resolves.toEqual({ solo: {}, pnp: validRound.pnp, activeMode: null, activeDoor: null, puzzleSessions: {}, _persist: PERSIST })
+    await expect(migrateRound(corrupt)).resolves.toEqual({ solo: {}, pnp: validRound.pnp, activeMode: null, activeDoor: null, puzzleSessions: {}, puzzleBoards: {}, _persist: PERSIST })
   })
 
   it("drops a version 1 blob's single solo round, keeping the Pass & Play one", async () => {

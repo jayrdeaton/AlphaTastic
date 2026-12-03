@@ -6,6 +6,7 @@ import { WordSearchScreen } from '@/components/WordSearchScreen'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
+import { roundActions } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
 import { fakeAppState } from '@/testUtils/appState'
 import { Providers } from '@/testUtils/Providers'
@@ -57,10 +58,93 @@ describe('WordSearchScreen', () => {
     store.dispatch(activePlayerActions.setActivePlayer(null))
     store.dispatch(playerSettingsActions.reset())
     store.dispatch(puzzleStatsActions.reset())
+    store.dispatch(roundActions.reset())
   })
 
   afterEach(() => {
     jest.useRealTimers()
+  })
+
+  // Saved as it's played (Jay, 2026-12-03: a puzzle started and left is picked back up, as in Hangman).
+  describe('the saved puzzle', () => {
+    const waiting = () => store.getState().round.puzzleBoards.wordsearch?.[GUEST_PLAYER_KEY]
+
+    it('picks a grid left part way back up, its words found and its time', async () => {
+      jest.useFakeTimers()
+      const first = await renderScreen()
+      const board = mockGrid.board
+      await act(async () => jest.advanceTimersByTime(5_000))
+      await findWord(0)
+      await first.unmount()
+      expect(waiting()).toMatchObject({ elapsedMs: 5_000, progress: { found: [expect.objectContaining({ id: board.words[0].id })] } })
+
+      const again = await renderScreen()
+      expect(mockGrid.board).toEqual(board)
+      expect(again.getByTestId('word-search-progress')).toHaveTextContent(`1 of ${board.words.length} found`)
+      await act(async () => jest.advanceTimersByTime(3_000))
+      for (let index = 1; index < board.words.length; index += 1) await findWord(index)
+
+      expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ solved: 1, bestTimeMs: 8_000 })
+      expect(waiting()).toBeUndefined()
+    })
+
+    // An app closed from the background never unmounts the board, so its time is saved as it goes there.
+    it('saves the time as the app goes to the background', async () => {
+      const setAppState = fakeAppState()
+      jest.useFakeTimers()
+      await renderScreen()
+      await act(async () => jest.advanceTimersByTime(4_000))
+
+      await setAppState('background')
+
+      expect(waiting()?.elapsedMs).toBe(4_000)
+      await setAppState('active')
+    })
+
+    it('keeps a grid with a word found whatever the settings since, and draws an untouched one again', async () => {
+      const untouched = await renderScreen()
+      const fresh = mockGrid.board
+      await untouched.unmount()
+      store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'wordsearch', key: 'grid', value: 'large' }))
+      const redrawn = await renderScreen()
+      expect(mockGrid.board).not.toEqual(fresh)
+      expect(mockGrid.board.size).toBe(14)
+
+      await findWord(0)
+      const started = mockGrid.board
+      await redrawn.unmount()
+      store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'wordsearch', key: 'grid', value: 'small' }))
+      await renderScreen()
+      expect(mockGrid.board).toEqual(started)
+    })
+
+    it("is each player's own", async () => {
+      const guest = await renderScreen()
+      await findWord(0)
+      const guestBoard = mockGrid.board
+      await guest.unmount()
+
+      store.dispatch(activePlayerActions.setActivePlayer(null, 'p2'))
+      const seatTwo = await renderScreen()
+      expect(mockGrid.board).not.toEqual(guestBoard)
+      await seatTwo.unmount()
+
+      store.dispatch(activePlayerActions.setActivePlayer(null))
+      await renderScreen()
+      expect(mockGrid.board).toEqual(guestBoard)
+    })
+
+    it("neither saves a Pass & Play turn's grid nor picks up the player's own", async () => {
+      const solo = await renderScreen()
+      await findWord(0)
+      await solo.unmount()
+      const saved = waiting()
+
+      await renderScreen({ turn: { onEnd: jest.fn(), onUnavailable: jest.fn() } })
+      expect(mockGrid.board).not.toEqual(saved?.progress.board)
+      await findWord(0)
+      expect(waiting()).toBe(saved)
+    })
   })
 
   it('shows the pack and its words, none found', async () => {

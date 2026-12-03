@@ -6,6 +6,7 @@ import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
+import { roundActions } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
 import { Providers } from '@/testUtils/Providers'
 import { type CryptogramBoard, drawCryptogram } from '@/utils/cryptogram'
@@ -45,8 +46,32 @@ describe('CryptogramScreen', () => {
     store.dispatch(activePlayerActions.setActivePlayer(null))
     store.dispatch(playerSettingsActions.reset())
     store.dispatch(puzzleStatsActions.reset())
+    store.dispatch(roundActions.reset())
   })
   afterEach(() => jest.useRealTimers())
+
+  // Saved as it's played (Jay, 2026-12-03: a puzzle started and left is picked back up, as in Hangman).
+  describe('the saved puzzle', () => {
+    const waiting = () => store.getState().round.puzzleBoards.cryptogram?.[GUEST_PLAYER_KEY]
+
+    it('picks a code left part way back up, every letter as it was written', async () => {
+      const first = await renderScreen()
+      await typeLetters(first, 'ED')
+      await first.unmount()
+      expect(waiting()?.progress.guesses).toEqual({ K: 'R', L: 'E', M: 'D' })
+
+      jest.mocked(drawCryptogram).mockClear()
+      const again = await renderScreen()
+      expect(drawCryptogram).not.toHaveBeenCalled()
+      expect(again.getByLabelText('Code letter L, written as E')).toBeTruthy()
+      expect(again.getByLabelText('Code letter M, written as D')).toBeTruthy()
+
+      // The next open letter is selected, as on a fresh board.
+      await typeLetters(again, 'FOX')
+      expect(store.getState().puzzleStats.device.cryptogram).toMatchObject({ solved: 1 })
+      expect(waiting()).toBeUndefined()
+    })
+  })
 
   it("draws with the active player's settings", async () => {
     store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'cryptogram', key: 'headStart', value: '5' }))

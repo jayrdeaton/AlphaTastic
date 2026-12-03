@@ -11,10 +11,12 @@ import { useGameHaptics } from '@/hooks/useGameHaptics'
 import { usePackSelection } from '@/hooks/usePackSelection'
 import { usePhysicalKeys } from '@/hooks/usePhysicalKeys'
 import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
+import { usePuzzleSlot } from '@/hooks/usePuzzleSlot'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { assignGuess, type CryptogramBoard, type CryptogramGuesses, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
 import { createPlayClock } from '@/utils/playClock'
+import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 
 import { PuzzleKeyboard } from './PuzzleKeyboard'
@@ -47,9 +49,13 @@ const CipherCell = memo(({ cipher, guess, state, size, disabled, onPress }: Cell
 })
 CipherCell.displayName = 'CipherCell'
 
+// The letters written and the ones Reveal Letter fixed, for the saved puzzle and a turn's score.
+type CodeProgress = { guesses: CryptogramGuesses; locked: string[] }
+
 // `canReveal` is false in a Pass & Play turn: revealing letter after letter would win the race. Every
-// change to the letters written is reported (onGuessesChange), for a turn's score when time runs out.
-type BoardProps = { board: CryptogramBoard; frozen: boolean; canReveal: boolean; onSolved: () => void; onHint: () => void; onGuessesChange?: (guesses: CryptogramGuesses) => void }
+// change to the letters written is reported (onProgress), for the saved puzzle and for a turn's score
+// when time runs out. `initial` is the code as it was left, on a saved puzzle picked back up.
+type BoardProps = { board: CryptogramBoard; initial?: CodeProgress; frozen: boolean; canReveal: boolean; onSolved: () => void; onHint: () => void; onProgress?: (progress: CodeProgress) => void }
 
 // The code words written out right: those whose every letter is, among the words that count (a turn's
 // words not already finished by the head start, see crackableWords).
@@ -62,23 +68,23 @@ export const crackableWords = (board: CryptogramBoard): number[] => {
 }
 
 // The coded answer and the keyboard. Keyed on the puzzle, so each starts clean.
-const CryptogramBoardView = ({ board, frozen, canReveal, onSolved, onHint, onGuessesChange }: BoardProps): JSX.Element => {
+const CryptogramBoardView = ({ board, initial, frozen, canReveal, onSolved, onHint, onProgress }: BoardProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
   const focused = useIsFocused()
   const covered = usePuzzleBoardCovered()
   const { wrongGuess, correctGuess } = useGameHaptics()
   const { playWrong, playCorrect } = useSoundEffects()
-  const [guesses, setGuesses] = useState<CryptogramGuesses>(() => startingGuesses(board))
-  const [locked, setLocked] = useState<string[]>(board.given)
-  const [selected, setSelected] = useState<string | null>(() => nextOpenCipher(board, startingGuesses(board), null))
+  const [guesses, setGuesses] = useState<CryptogramGuesses>(() => initial?.guesses ?? startingGuesses(board))
+  const [locked, setLocked] = useState<string[]>(() => initial?.locked ?? board.given)
+  const [selected, setSelected] = useState<string | null>(() => nextOpenCipher(board, guesses, null))
   const solved = isCryptogramSolved(board, guesses)
   const wrong = isCryptogramFull(board, guesses) && !solved
   const disabled = frozen || solved
 
   useEffect(() => {
-    onGuessesChange?.(guesses)
-  }, [guesses, onGuessesChange])
+    onProgress?.({ guesses, locked })
+  }, [guesses, locked, onProgress])
 
   const commit = useCallback(
     (next: CryptogramGuesses, from: string | null) => {
@@ -164,11 +170,12 @@ const CryptogramBoardView = ({ board, frozen, canReveal, onSolved, onHint, onGue
   )
 }
 
-type Game = { board: CryptogramBoard | null; startedAt: number }
+// The code on the board, and the settings it was drawn with (saved with it).
+type Game = { id: string; board: CryptogramBoard | null; options: Record<string, string> }
 
 // A prototype: one answer from the active player's packs in a letter-for-letter code. Their settings say
-// how long it can run and how many letters start solved (see cryptogram.ts). Nothing is saved yet,
-// and it adds to no stats.
+// how long it can run and how many letters start solved (see cryptogram.ts). It's saved as it's played
+// (usePuzzleSlot): leaving keeps it, every letter as it was written, and the next board picks it back up.
 //
 // A Pass & Play turn (`turn`, see PuzzlePnpRound) is a race: a point for every code word cracked when the
 // turn player's timer runs out (the head start's own words don't count), and cracking the whole code
@@ -180,28 +187,38 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const { win } = useGameHaptics()
   const { playWin } = useSoundEffects()
   const recordSolve = useRecordPuzzleSolve(CRYPTOGRAM_GAME_ID)
-  const draw = useCallback((): Game => ({ board: drawCryptogram(selectedPackKeys, options), startedAt: Date.now() }), [selectedPackKeys, options])
-  const [game, setGame] = useState(draw)
-  const [hints, setHints] = useState(0)
+  const slot = usePuzzleSlot(CRYPTOGRAM_GAME_ID, !turn)
+  const draw = useCallback((): Game => ({ id: newPuzzleBoardId(), board: drawCryptogram(selectedPackKeys, options), options: puzzleShapeOf(options) }), [selectedPackKeys, options])
+  // The player's waiting puzzle, if there's one to pick back up (never in a Pass & Play turn).
+  const [saved] = useState(() => slot.pickUp(options, selectedPackKeys))
+  const [game, setGame] = useState<Game>(() => (saved ? { id: saved.id, board: saved.progress.board, options: saved.options } : draw()))
+  const [hints, setHints] = useState(() => saved?.hints ?? 0)
   // The same count, current the moment a hint is taken: a hint that places the last letter solves the
   // puzzle in the same press, before the state above has caught up, and the stats must count it.
-  const hintsRef = useRef(0)
+  const hintsRef = useRef(hints)
   // Hangman's Hint pill: the pack, then the clue, once pressed.
-  const [clueShown, setClueShown] = useState(false)
+  const [clueShown, setClueShown] = useState(() => saved?.clueShown ?? false)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   // The solve's time, only while the board is in front of the player (PuzzleStopwatch).
-  const [stopwatch] = useState(createPlayClock)
+  const [stopwatch] = useState(() => createPlayClock(saved?.elapsedMs))
   const [turnOver, setTurnOver] = useState(false)
   const remainingRef = useRef(turnDurationMs(options))
   const guessesRef = useRef<CryptogramGuesses>({})
-  const { board, startedAt } = game
+  // The code as the board reports it, and how a saved one was left.
+  const [code, setCode] = useState<CodeProgress | null>(() => (saved ? { guesses: saved.progress.guesses, locked: saved.progress.locked } : null))
+  const { board } = game
   const crackable = useMemo(() => (board ? crackableWords(board) : []), [board])
-  const handleGuessesChange = useCallback((guesses: CryptogramGuesses) => {
-    guessesRef.current = guesses
-  }, [])
+  const handleProgress = useCallback(
+    (progress: CodeProgress) => {
+      guessesRef.current = progress.guesses
+      if (!turn) setCode(progress)
+    },
+    [turn]
+  )
 
   const newPuzzle = useCallback(() => {
     setGame(draw())
+    setCode(null)
     setHints(0)
     hintsRef.current = 0
     setClueShown(false)
@@ -225,8 +242,9 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
     }
     const elapsed = stopwatch.elapsedMs()
     recordSolve(elapsed, hintsRef.current)
+    slot.clear(game.id)
     setElapsedMs(elapsed)
-  }, [stopwatch, turn, endTurn, crackable, win, playWin, recordSolve])
+  }, [stopwatch, turn, endTurn, crackable, win, playWin, recordSolve, slot, game.id])
   // Time's up: the words written out right so far score, and the answer is shown.
   const handleTimeUp = useCallback(() => {
     if (!board) return
@@ -244,6 +262,13 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
     setHints((count) => count + 1)
   }, [])
 
+  // Kept as it's played, until it's solved.
+  useEffect(() => {
+    if (!board || elapsedMs !== null) return
+    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, clueShown, progress: { board, guesses: code?.guesses ?? startingGuesses(board), locked: code?.locked ?? board.given } })
+  }, [slot, game, board, code, hints, clueShown, elapsedMs, stopwatch])
+  const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
+
   if (!board) return <PuzzleUnavailable message='None of your selected packs has enough longer answers for a code.' onShown={turn?.onUnavailable} />
 
   const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
@@ -251,9 +276,9 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
     <PuzzleBoardFrame difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint} hintRevealed={clueShown} onRevealHint={showClue}>
       <View style={[styles.body, { paddingBottom: insets.bottom + 8 }]}>
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
-        <CryptogramBoardView key={startedAt} board={board} frozen={elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} onGuessesChange={handleGuessesChange} />
+        <CryptogramBoardView key={game.id} board={board} initial={game.id === saved?.id ? saved.progress : undefined} frozen={elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} onProgress={handleProgress} />
       </View>
-      <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} />
+      <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} onStop={keepTime} />
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={`${board.answer}, cracked${help} in ${formatElapsed(elapsedMs)}.`} onNext={newPuzzle} /> : null}
     </PuzzleBoardFrame>
   )

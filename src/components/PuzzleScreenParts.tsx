@@ -86,11 +86,11 @@ type PuzzleTurnClockProps = {
 
 // Runs a solve's clock while the board is in front of the player: not with the Settings sheet or How to
 // Play over it, the screen not the one showing, or the app in the background. Inside the board's frame,
-// which says when it's covered.
-export const PuzzleStopwatch = ({ clock, running }: { clock: PlayClock; running: boolean }): null => {
+// which says when it's covered. `onStop` hears the time whenever it stops, for the saved puzzle.
+export const PuzzleStopwatch = ({ clock, running, onStop }: { clock: PlayClock; running: boolean; onStop?: (elapsedMs: number) => void }): null => {
   const covered = usePuzzleBoardCovered()
   const focused = useIsFocused()
-  useRunPlayClock(clock, running && focused && !covered)
+  useRunPlayClock(clock, running && focused && !covered, onStop)
   return null
 }
 
@@ -141,9 +141,9 @@ type PuzzleBoardFrameProps = Partial<Pick<PuzzleInfoRowProps, 'difficultyTier' |
 
 // A puzzle game's board, framed as Hangman's is (Jay, 2026-11-19): the back arrow and the Settings cog in
 // the corners, and between them Hangman's pills, the answer's difficulty and Hint (the pack, then the
-// clue, once pressed), in place of a title and a New puzzle button. Back goes to the setup screen, whose
-// Ready deals a new puzzle (nothing here is saved). The board sits in the game's column; the corners
-// are the screen's, as on Hangman's board.
+// clue, once pressed), in place of a title and a New puzzle button. Back goes to the setup screen, the
+// puzzle saved as it stands (Ready picks it back up, New Puzzle there abandons it). The board sits in
+// the game's column; the corners are the screen's, as on Hangman's board.
 export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, hintRevealed = false, onRevealHint, children }: PuzzleBoardFrameProps): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()

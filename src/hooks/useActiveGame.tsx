@@ -14,9 +14,9 @@ export type ActiveGame = {
 
 const ActiveGameContext = createContext<ActiveGame>({ markActive: () => {}, clearActive: () => {} })
 
-// Which Hangman board was open when the app went away, kept in the round slice. The shell remembers
-// that the game was open (GameDefinition.resumable) and, on a cold launch, asks the pack where to go
-// (PackDefinition.resumeHref, which reads what's marked here).
+// Which board was open when the app went away (Hangman's, or a puzzle game's alone or at the table),
+// kept in the round slice. The shell remembers which game was open (GameDefinition.resumable) and, on
+// a cold launch, asks the pack where to go (PackDefinition.resumeHref, which reads what's marked here).
 export const ActiveGameProvider = ({ children }: { children: ReactNode }): JSX.Element => {
   const store = useStore<RootState>()
 

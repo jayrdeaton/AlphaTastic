@@ -1,3 +1,4 @@
+import { profilesActions } from '@tastic/profile'
 import { fireEvent, render } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { View } from 'react-native'
@@ -6,11 +7,16 @@ import { PuzzleLoadoutScreen } from '@/components/PuzzleLoadoutScreen'
 import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID, type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
+import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { roundActions } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
 import { Providers } from '@/testUtils/Providers'
 import { puzzleGameHref } from '@/utils/navigation'
 import { GUEST_PLAYER_KEY, guestSeatKey } from '@/utils/players'
+import { puzzleShapeOf } from '@/utils/puzzleBoards'
+import { getPuzzleManifest } from '@/utils/puzzleCatalog'
+import { PUZZLE_GAME_SETUP } from '@/utils/puzzleOptions'
+import { drawWordSearch, type WordSearchBoard } from '@/utils/wordSearch'
 
 const renderPuzzleGame = (game: PuzzleGameId = WORD_SEARCH_GAME_ID, onShowHowToPlay?: () => void) =>
   render(
@@ -178,6 +184,91 @@ describe('the setup pages', () => {
 
       await fireEvent.press(screen.getByText('Ready'))
       expect(router.push).not.toHaveBeenCalled()
+    })
+
+    // A puzzle left part way is saved (Jay, 2026-12-03): Ready picks it back up, and starting a new one
+    // over it abandons it, which counts as a loss, as in Hangman.
+    describe("the player's waiting puzzle", () => {
+      const pack = getPuzzleManifest().sort((a, b) => b.count - a.count)[0].key
+      const grid = drawWordSearch([pack], PUZZLE_GAME_SETUP[WORD_SEARCH_GAME_ID].defaults as never) as WordSearchBoard
+      const leave = (found: number, playerKey = GUEST_PLAYER_KEY) =>
+        store.dispatch(
+          roundActions.startPuzzleBoard({
+            game: WORD_SEARCH_GAME_ID,
+            playerKey,
+            board: { id: 'left', options: puzzleShapeOf(PUZZLE_GAME_SETUP[WORD_SEARCH_GAME_ID].defaults), elapsedMs: 30_000, hints: 0, clueShown: false, progress: { board: grid, found: grid.words.slice(0, found).map(({ id, start, end }) => ({ id, start, end })) } }
+          })
+        )
+      const waiting = () => store.getState().round.puzzleBoards[WORD_SEARCH_GAME_ID]?.[GUEST_PLAYER_KEY]
+
+      beforeEach(() => store.dispatch(puzzleStatsActions.reset()))
+
+      it('offers no New Puzzle with nothing started', async () => {
+        const fresh = await renderPuzzleGame()
+        expect(fresh.queryByText('New Puzzle')).toBeNull()
+        expect(fresh.getByHintText('Starts a new puzzle')).toBeTruthy()
+        await fresh.unmount()
+
+        // An untouched one is just what Ready picks back up.
+        leave(0)
+        const untouched = await renderPuzzleGame()
+        expect(untouched.queryByText('New Puzzle')).toBeNull()
+        expect(untouched.getByHintText('Continues your puzzle')).toBeTruthy()
+      })
+
+      it('continues a started puzzle from Ready, even with no pack selected', async () => {
+        leave(1)
+        store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: [] }))
+        const screen = await renderPuzzleGame()
+
+        expect(screen.getByHintText('Continues your puzzle')).toBeTruthy()
+        await fireEvent.press(screen.getByText('Ready'))
+        expect(router.push).toHaveBeenCalledWith(puzzleGameHref(WORD_SEARCH_GAME_ID))
+        expect(waiting()?.id).toBe('left')
+      })
+
+      it('abandons a started puzzle for a new one only once confirmed, counting it as a loss', async () => {
+        leave(2)
+        const screen = await renderPuzzleGame()
+
+        await fireEvent.press(screen.getByText('New Puzzle'))
+        expect(screen.getByText('Abandon This Puzzle?')).toBeTruthy()
+        await fireEvent.press(screen.getByText('Cancel'))
+        expect(waiting()?.id).toBe('left')
+        expect(router.push).not.toHaveBeenCalled()
+
+        await fireEvent.press(screen.getByText('New Puzzle'))
+        await fireEvent.press(screen.getByText('Abandon'))
+        expect(waiting()).toBeUndefined()
+        expect(store.getState().puzzleStats.device[WORD_SEARCH_GAME_ID]).toMatchObject({ abandoned: 1, solved: 0 })
+        expect(router.push).toHaveBeenCalledWith(puzzleGameHref(WORD_SEARCH_GAME_ID))
+        expect(screen.queryByText('New Puzzle')).toBeNull()
+      })
+
+      it("charges the loss to whoever's puzzle it is", async () => {
+        store.dispatch(profilesActions.setAll([{ id: 'profile-a', name: 'Alice', color: '#2196f3', tag: 'A', createdAt: 1, updatedAt: 1 }]))
+        leave(1, 'profile-a')
+        // The page plays as its seat's player.
+        store.dispatch(roundActions.setPnpSeatProfile({ id: 'p1', profile: { id: 'profile-a', name: 'Alice' } }))
+        store.dispatch(activePlayerActions.setActivePlayer('profile-a'))
+        const screen = await renderPuzzleGame()
+
+        await fireEvent.press(screen.getByText('New Puzzle'))
+        await fireEvent.press(screen.getByText('Abandon'))
+        expect(store.getState().puzzleStats.profiles['profile-a']?.[WORD_SEARCH_GAME_ID]?.abandoned).toBe(1)
+        expect(store.getState().puzzleStats.device[WORD_SEARCH_GAME_ID]?.abandoned).toBe(1)
+        store.dispatch(profilesActions.setAll([]))
+      })
+
+      it('leaves it alone with two or more at the table, who take turns', async () => {
+        leave(1)
+        const screen = await renderPuzzleGame()
+        await fireEvent.press(screen.getByLabelText('Add player'))
+
+        expect(screen.queryByText('New Puzzle')).toBeNull()
+        await fireEvent.press(screen.getByText('Ready'))
+        expect(waiting()?.id).toBe('left')
+      })
     })
   })
 })

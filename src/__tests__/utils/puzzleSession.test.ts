@@ -1,5 +1,5 @@
 import { createDefaultPnpSession, type PnpPlayer } from '@/utils/pnpSession'
-import { formatPoints, getPuzzleStandingRows, hasPuzzleTurns, pickPuzzleTurn, type PuzzleSession, seatHasPuzzleTurns } from '@/utils/puzzleSession'
+import { formatPoints, getPuzzleStandingRows, hasPuzzleTurns, pickPuzzleTurn, type PuzzleSession, sanitizePuzzleSessions, seatHasPuzzleTurns } from '@/utils/puzzleSession'
 
 const seat = (id: string, name: string): PnpPlayer => ({ id, name, profileId: null })
 const TABLE = [seat('p1', 'Player 1'), seat('p2', 'Player 2'), seat('p3', 'Player 3')]
@@ -49,5 +49,21 @@ describe('the standings', () => {
 
   it("uses a fresh table's seats", () => {
     expect(pickPuzzleTurn(createDefaultPnpSession().players, session({}))).toBe('p1')
+  })
+})
+
+// Saved with the round since the boards were (2026-12-03), so a relaunch back to the table keeps them.
+describe('sanitizePuzzleSessions', () => {
+  const SEATS = ['p1', 'p2']
+
+  it("keeps each game's points for the seats at the table, through JSON", () => {
+    const stored = { wordsearch: session({ p1: { played: 2, points: 9 }, p2: { played: 1, points: 0 } }, 'p2'), jumble: session({ p2: { played: 1, points: 3 } }, 'p2') }
+    expect(sanitizePuzzleSessions(JSON.parse(JSON.stringify(stored)), SEATS)).toEqual(stored)
+  })
+
+  it("drops a standing that doesn't add up or whose seat has left, and a last turn's seat that has", () => {
+    const stored = { cryptogram: { standings: { p1: { played: 0, points: 0 }, p2: { played: 1, points: -1 }, p3: { played: 1, points: 2 }, p4: 'nope' }, lastTurnId: 'p3' }, wordsearch: session({ p1: { played: 1, points: 2 } }, 'p9'), chess: session({ p1: { played: 1, points: 1 } }) }
+    expect(sanitizePuzzleSessions(stored, SEATS)).toEqual({ wordsearch: session({ p1: { played: 1, points: 2 } }) })
+    expect(sanitizePuzzleSessions('nope', SEATS)).toEqual({})
   })
 })

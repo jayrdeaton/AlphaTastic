@@ -3,13 +3,15 @@
 // ran in between (an app in the background is suspended).
 export type PlayClock = {
   setRunning: (running: boolean) => void
+  isRunning: () => boolean
   elapsedMs: () => number
   // Back to zero, still running if it was.
   reset: () => void
 }
 
-export const createPlayClock = (): PlayClock => {
-  let counted = 0
+// `startMs` is time already played: a saved puzzle picked back up carries on from it.
+export const createPlayClock = (startMs = 0): PlayClock => {
+  let counted = startMs
   let since: number | null = null
   const current = () => (since === null ? 0 : Math.max(0, Date.now() - since))
   return {
@@ -18,6 +20,7 @@ export const createPlayClock = (): PlayClock => {
       counted += current()
       since = running ? Date.now() : null
     },
+    isRunning: () => since !== null,
     elapsedMs: () => counted + current(),
     reset: () => {
       counted = 0
