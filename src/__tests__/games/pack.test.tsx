@@ -18,6 +18,7 @@ const resumeHref = (id: string): Href | null | undefined => pack.resumeHref?.(id
 describe('the pack', () => {
   beforeEach(() => {
     store.dispatch(roundActions.reset())
+    store.dispatch(activePlayerActions.setActivePlayer(null))
     setLiveTheme(DEFAULT_THEME)
   })
 
@@ -79,7 +80,6 @@ describe('the pack', () => {
       store.dispatch(activePlayerActions.setActivePlayer('profile-a'))
     })
     expect(result.current).toBe('profile-a')
-    store.dispatch(activePlayerActions.setActivePlayer(null))
   })
 
   it('has a card for each game, each opening a setup page', () => {

@@ -30,6 +30,7 @@ describe('the setup pages', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     store.dispatch(activePlayerActions.setActivePlayer(null))
+    store.dispatch(profilesActions.setAll([]))
     store.dispatch(playerSettingsActions.reset())
     store.dispatch(roundActions.reset())
     measureInWindow = jest.spyOn(View.prototype as unknown as { measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void }, 'measureInWindow').mockImplementation((callback) => callback(120, 8, 140, 28))
@@ -257,7 +258,6 @@ describe('the setup pages', () => {
         await fireEvent.press(screen.getByText('Abandon'))
         expect(store.getState().puzzleStats.profiles['profile-a']?.[WORD_SEARCH_GAME_ID]?.abandoned).toBe(1)
         expect(store.getState().puzzleStats.device[WORD_SEARCH_GAME_ID]?.abandoned).toBe(1)
-        store.dispatch(profilesActions.setAll([]))
       })
 
       it('leaves it alone with two or more at the table, who take turns', async () => {

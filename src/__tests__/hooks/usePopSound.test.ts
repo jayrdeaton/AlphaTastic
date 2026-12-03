@@ -1,5 +1,5 @@
 import { useSoundSettings } from '@rific/feedback-press'
-import { act, renderHook } from '@testing-library/react-native'
+import { act, renderHook, waitFor } from '@testing-library/react-native'
 import { createAudioPlayer } from 'expo-audio'
 
 import { usePopSound } from '@/hooks/usePopSound'
@@ -11,22 +11,20 @@ const mockUseSoundSettings = jest.mocked(useSoundSettings)
 // factory), not the useAudioPlayer hook.
 const mockCreateAudioPlayer = jest.mocked(createAudioPlayer)
 
-// Same setTimeout(0)-plus-promise deferral as useClickSound.ts - see that test file's own
-// comment on why a single awaited async act() (not a bare act() followed by a separate await) is
-// what's actually needed to avoid corrupting the next test's own render in this file.
-const popAndFlush = async (playPop: () => void, times = 1) => {
+// A play lands a zero-delay task after the pop. Waiting one longer timer is enough to see it, since timers
+// come due in order: see useClickSound.test.ts's comment on why it's one awaited async act().
+const popAndFlush = async (playPop: () => void) => {
   await act(async () => {
-    for (let i = 0; i < times; i++) playPop()
+    playPop()
     await new Promise((resolve) => setTimeout(resolve, 40))
   })
 }
 
 // useAudioPool makes its first player a tick after mount, once the audio session is ready, and through
-// the app-wide queue (@rific/feedback-press 0.15): a few macrotasks before createAudioPlayer is called.
-const flushPoolCreation = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20))
-  })
+// the app-wide queue (@rific/feedback-press 0.15): a chain of zero-delay tasks, each scheduled as the one
+// before it runs. Waited for, not slept on: on a loaded Mac a fixed 20ms timer came due before the
+// queue's own task was even scheduled, and the test saw no player (2026-12-03).
+const waitForPlayers = (count: number) => waitFor(() => expect(mockCreateAudioPlayer).toHaveBeenCalledTimes(count))
 
 describe('usePopSound', () => {
   beforeEach(() => {
@@ -36,23 +34,26 @@ describe('usePopSound', () => {
 
   it('starts with one player and grows to four as pops overlap, the fifth restarting the first', async () => {
     const { result } = await renderHook(() => usePopSound())
-    await flushPoolCreation()
-    expect(mockCreateAudioPlayer).toHaveBeenCalledTimes(1)
+    await waitForPlayers(1)
 
-    await popAndFlush(result.current.playPop, 5)
+    // No clip finishes under the mock, so each pop after the first finds every player busy and gets a new
+    // one, made a task at a time through the same queue, until there are four; the fifth restarts the first.
+    for (let i = 0; i < 5; i++) result.current.playPop()
 
-    const players = mockCreateAudioPlayer.mock.results.map((r) => r.value)
-    expect(players).toHaveLength(4)
-    expect(players[0].play).toHaveBeenCalledTimes(2)
-    expect(players[1].play).toHaveBeenCalledTimes(1)
-    expect(players[2].play).toHaveBeenCalledTimes(1)
-    expect(players[3].play).toHaveBeenCalledTimes(1)
+    await waitFor(() => {
+      const players = mockCreateAudioPlayer.mock.results.map((r) => r.value)
+      expect(players).toHaveLength(4)
+      expect(players[0].play).toHaveBeenCalledTimes(2)
+      expect(players[1].play).toHaveBeenCalledTimes(1)
+      expect(players[2].play).toHaveBeenCalledTimes(1)
+      expect(players[3].play).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('no-ops when sound is disabled', async () => {
     mockUseSoundSettings.mockReturnValue({ settings: { enabled: false }, set: jest.fn() })
     const { result } = await renderHook(() => usePopSound())
-    await flushPoolCreation()
+    await waitForPlayers(1)
     await popAndFlush(result.current.playPop)
 
     const players = mockCreateAudioPlayer.mock.results.map((r) => r.value)

@@ -141,6 +141,18 @@ beforeEach(() => {
   }
 })
 
+// Unmount whatever the test rendered, inside act, before anything else runs after it. RNTL's own
+// afterEach waits a macrotask (setImmediate) before its cleanup, and a real timer that comes due in
+// that gap updates React outside act: "An update to KeyboardKey inside a test was not wrapped in
+// act(...)" from the keyboard's loss cascade (it runs to about 795ms, the loss card shows at 450),
+// or ArtThumbnail from an art tile's round. It only showed where a timer is likely to be overdue
+// just then: CI's single slow worker, or a loaded Mac. Hooks at one level run in the order they're
+// declared, so this runs before RNTL's, whose cleanup then has nothing left. The `pure` entry
+// registers none of RNTL's hooks; it's the module the tests' own import re-exports.
+afterEach(async () => {
+  await require('@testing-library/react-native/pure').cleanup()
+})
+
 afterEach(() => {
   jest.clearAllTimers()
   // A test that calls jest.useFakeTimers() but gets killed by Jest's own per-test
