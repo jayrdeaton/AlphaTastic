@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { type AutoPaperTheme, defaultColors, getTriadicPalette, useAutoPaperTheme } from '@rific/auto-paper'
 import { type Profile, profilesActions } from '@tastic/profile'
+import { profileSelectionActions } from '@tastic/shell'
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native'
 import * as ExpoRouter from 'expo-router'
 import { router, useIsFocused } from 'expo-router'
@@ -8,7 +9,6 @@ import { useEffect } from 'react'
 import { BackHandler, StyleSheet, View } from 'react-native'
 import { Avatar, Icon } from 'react-native-paper'
 
-import { LoadoutScreen } from '@/components/LoadoutScreen'
 import { DEFAULT_MODE, lettersMode, robotMode, VISIBLE_MODES } from '@/modes/registry'
 import { achievementsActions } from '@/redux/achievementsSlice'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
@@ -16,6 +16,7 @@ import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { DEFAULT_HARMONY, playerThemeActions } from '@/redux/playerThemeSlice'
 import { roundActions, selectSoloRound } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
+import { loadoutFor } from '@/testUtils/loadout'
 import { Providers } from '@/testUtils/Providers'
 import { seatTwoWriting } from '@/testUtils/table'
 import { alert } from '@/utils/alert'
@@ -81,12 +82,7 @@ const seedSoloRound = (guessedLetters: string[] = [], playerKey = GUEST_PLAYER_K
   return soloRound(playerKey)
 }
 
-const renderLoadout = () =>
-  render(
-    <Providers>
-      <LoadoutScreen />
-    </Providers>
-  )
+const renderLoadout = () => render(<Providers>{loadoutFor()}</Providers>)
 
 // success/warning/danger only exist on the theme auto-paper's Provider computes, so the difficulty
 // color test reads the app's real theme through a probe rendered inside Providers, rather than
@@ -104,7 +100,7 @@ const renderLoadoutWithTheme = async () => {
   const utils = await render(
     <Providers>
       <ThemeCapture />
-      <LoadoutScreen />
+      {loadoutFor()}
     </Providers>
   )
   return { ...utils, theme: capturedTheme! }
@@ -148,7 +144,7 @@ const pickLettersArt = async (screen: Screen) => {
 // Android's back button, as React Native's BackHandler runs it (BackHandler.android.js): listeners in
 // the order they were added, dropped on remove(), and a press walks them newest first until one
 // returns true. Jest runs as iOS, whose BackHandler never calls anything, so this stands in for it.
-// The order matters here: LoadoutShell adds its own listener once per focus, and hud's ConfirmDialog
+// The order matters here: the game's options and the shell's page each add one once per focus, and hud's ConfirmDialog
 // adds one each time it opens, so the confirm's always runs first.
 type BackListener = Parameters<typeof BackHandler.addEventListener>[1]
 const backListeners: BackListener[] = []
@@ -181,15 +177,11 @@ const useFocusEffectFollowingFocus = (effect: Parameters<typeof ExpoRouter.useFo
 }
 const setFocused = async (screen: Screen, focused: boolean) => {
   mockUseIsFocused.mockReturnValue(focused)
-  await screen.rerender(
-    <Providers>
-      <LoadoutScreen />
-    </Providers>
-  )
+  await screen.rerender(<Providers>{loadoutFor()}</Providers>)
 }
 
 const N = MANIFEST.length
-const ready = (screen: Screen) => screen.getByRole('button', { name: 'Ready' })
+const ready = (screen: Screen) => screen.getByLabelText('READY?')
 // The packs card is one button, named by what it says ("12 of 58 packs. Brands & Products, ...").
 const packsCard = (screen: Screen) => screen.getByLabelText(/ packs\. /)
 const choosePacks = (screen: Screen) => within(screen.getByTestId('packs-screen-panel'))
@@ -279,7 +271,6 @@ describe('LoadoutScreen (Single Player)', () => {
       store.dispatch(playerSettingsActions.setDifficulty({ playerKey: GUEST_PLAYER_KEY, difficulty: 'hard' }))
       const screen = await renderLoadout()
       await pickLettersArt(screen)
-      expect(ready(screen).props.accessibilityHint).toBe('Starts a new puzzle')
 
       await fireEvent.press(ready(screen))
 
@@ -296,7 +287,6 @@ describe('LoadoutScreen (Single Player)', () => {
     it('picks up the round waiting on the board, guesses and all, drawing nothing and asking nothing', async () => {
       const before = seedSoloRound(['D', 'Q'])
       const screen = await renderLoadout()
-      expect(ready(screen).props.accessibilityHint).toBe('Continues your puzzle')
 
       await fireEvent.press(ready(screen))
 
@@ -331,7 +321,7 @@ describe('LoadoutScreen (Single Player)', () => {
 
       expect(screen.getByText('No packs')).toBeTruthy()
       expect(screen.getByText('Choose at least one pack to play.')).toBeTruthy()
-      expect(ready(screen).props.accessibilityState?.disabled).toBe(true)
+      expect(screen.getByTestId('ready-holder').props.accessibilityState?.disabled).toBe(true)
       await fireEvent.press(ready(screen))
       expect(mockResolvePuzzle).not.toHaveBeenCalled()
       expect(mockAlert).not.toHaveBeenCalled()
@@ -341,7 +331,7 @@ describe('LoadoutScreen (Single Player)', () => {
       await fireEvent.press(choosePacks(screen).getByText(PACK_A.label))
       await fireEvent.press(choosePacks(screen).getByLabelText('Close'))
 
-      expect(ready(screen).props.accessibilityState?.disabled).toBe(false)
+      expect(screen.getByTestId('ready-holder').props.accessibilityState?.disabled).toBe(false)
       expect(screen.queryByText('Choose at least one pack to play.')).toBeNull()
     })
 
@@ -350,12 +340,10 @@ describe('LoadoutScreen (Single Player)', () => {
     it('draws a new one in place of an untouched round whose pack has been switched off in Choose Packs', async () => {
       const before = seedSoloRound()
       const screen = await renderLoadout()
-      expect(ready(screen).props.accessibilityHint).toBe('Continues your puzzle')
 
       await fireEvent.press(packsCard(screen))
       await fireEvent.press(choosePacks(screen).getByText(PACK_A.label))
       await fireEvent.press(choosePacks(screen).getByLabelText('Close'))
-      expect(ready(screen).props.accessibilityHint).toBe('Starts a new puzzle')
       await fireEvent.press(ready(screen))
 
       expect(mockResolvePuzzle).toHaveBeenCalledTimes(1)
@@ -370,7 +358,7 @@ describe('LoadoutScreen (Single Player)', () => {
       store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: [] }))
       const screen = await renderLoadout()
 
-      expect(ready(screen).props.accessibilityState?.disabled).toBe(false)
+      expect(screen.getByTestId('ready-holder').props.accessibilityState?.disabled).toBe(false)
       await fireEvent.press(ready(screen))
 
       expect(mockRouter.push).toHaveBeenCalledWith(GAME_HREF)
@@ -475,7 +463,7 @@ describe('LoadoutScreen (Single Player)', () => {
       const screen = await renderLoadout()
 
       await fireEvent.press(screen.getByLabelText('DIFFICULTY, ANY'))
-      await fireEvent.press(screen.getByLabelText('Dismiss'))
+      await fireEvent.press(screen.getAllByLabelText('Dismiss').at(-1)!)
 
       expect(screen.queryByText('Medium')).toBeNull()
       expect(store.getState().playerSettings[GUEST_PLAYER_KEY]).toBeUndefined()
@@ -789,6 +777,39 @@ describe('LoadoutScreen (Single Player)', () => {
       })
       await waitFor(() => expect(store.getState().profileSelection[1]).toBeNull())
     })
+
+    // The shell picks a profile made from Settings' Profiles row (or a seat's Manage) for its seat 1, and here
+    // they become the one playing, in the seat shown (Jay, 2026-12-13).
+    const CARA: Profile = { id: 'profile-c', name: 'Cara', color: '#ff9800', tag: 'C', createdAt: 3, updatedAt: 3 }
+    const makeCara = () =>
+      act(async () => {
+        store.dispatch(profilesActions.setAll([ALICE, BOB, CARA]))
+        store.dispatch(profileSelectionActions.select({ seat: 1, profileId: CARA.id }))
+      })
+
+    it('makes a profile made from Profiles the one playing, in the only seat', async () => {
+      await renderLoadout()
+
+      await makeCara()
+
+      await waitFor(() => expect(store.getState().activePlayer.profileId).toBe(CARA.id))
+      expect(store.getState().round.pnp.session.players.map((player) => player.profileId)).toEqual([CARA.id])
+      expect(store.getState().profileSelection[1]).toBe(CARA.id)
+    })
+
+    it('seats a profile made from Profiles in the seat shown, not seat 1', async () => {
+      store.dispatch(roundActions.addPnpPlayer())
+      store.dispatch(roundActions.focusPnpSeat('p2'))
+      await renderLoadout()
+
+      await makeCara()
+
+      await waitFor(() => expect(store.getState().activePlayer.profileId).toBe(CARA.id))
+      expect(store.getState().round.pnp.session.players.map((player) => [player.id, player.profileId])).toEqual([
+        ['p1', null],
+        ['p2', CARA.id]
+      ])
+    })
   })
 
   // Who plays, and their colors, as one control (PlayerPicker): Guest, every profile, Manage, and the
@@ -803,18 +824,6 @@ describe('LoadoutScreen (Single Player)', () => {
 
     const open = (screen: Screen, trigger = 'PLAYER 1') => fireEvent.press(screen.getByLabelText(trigger))
     const live = () => store.getState().theme
-
-    // On the web every view stacks its own children, so the menu's own z-index can't reach past the seats'
-    // row, and the art row after it in the same group drew over the open menu (seen 2026-11-25).
-    it("lifts the seats over the art row while a seat's menu is open", async () => {
-      const screen = await renderLoadout()
-      const rowZIndex = () => StyleSheet.flatten(screen.getByTestId('seats-row').props.style).zIndex
-
-      expect(rowZIndex()).toBeUndefined()
-      await open(screen)
-      expect(screen.getByText('Manage')).toBeTruthy()
-      expect(rowZIndex()).toBe(1)
-    })
 
     it('lists the guest and every profile by name, then Manage', async () => {
       const screen = await renderLoadout()
@@ -832,7 +841,6 @@ describe('LoadoutScreen (Single Player)', () => {
       store.dispatch(playerSettingsActions.setPackKeys({ playerKey: ALICE.id, packKeys: [PACK_B.key] }))
       seedSoloRound(['Q'])
       const screen = await renderLoadout()
-      expect(ready(screen).props.accessibilityHint).toBe('Continues your puzzle')
 
       await open(screen)
       await fireEvent.press(screen.getByText('Alice'))
@@ -843,7 +851,6 @@ describe('LoadoutScreen (Single Player)', () => {
       expect(screen.getByLabelText('DIFFICULTY, HARD')).toBeTruthy()
       expect(screen.getByText(`1 of ${N} packs`)).toBeTruthy()
       // The guest's waiting round isn't theirs.
-      expect(ready(screen).props.accessibilityHint).toBe('Starts a new puzzle')
       // Their own colors: the profile's color, with nothing picked in Hangman yet.
       expect(live()).toMatchObject({ color: ALICE.color, harmony: DEFAULT_HARMONY })
 
@@ -852,7 +859,6 @@ describe('LoadoutScreen (Single Player)', () => {
 
       expect(store.getState().activePlayer.profileId).toBeNull()
       expect(screen.getByLabelText('DIFFICULTY, ANY')).toBeTruthy()
-      expect(ready(screen).props.accessibilityHint).toBe('Continues your puzzle')
     })
 
     it('opens the Profiles screen from Manage, closing the popover', async () => {
@@ -861,7 +867,7 @@ describe('LoadoutScreen (Single Player)', () => {
       await open(screen)
       await fireEvent.press(screen.getByText('Manage'))
 
-      expect(mockRouter.push).toHaveBeenCalledWith('/profiles')
+      expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/profiles', params: { seat: '1' } })
       expect(screen.queryByText('Manage')).toBeNull()
     })
 
@@ -894,31 +900,13 @@ describe('LoadoutScreen (Single Player)', () => {
       const screen = await renderLoadout()
 
       await open(screen)
-      await fireEvent.press(screen.getByLabelText('Dismiss'))
+      await fireEvent.press(screen.getAllByLabelText('Dismiss').at(-1)!)
       expect(screen.queryByText('Manage')).toBeNull()
 
       await open(screen)
       await fireEvent.press(screen.getByLabelText('Settings'))
       expect(screen.queryByText('Manage')).toBeNull()
       expect(screen.getByText('KEYBOARD')).toBeTruthy()
-    })
-
-    // The page's own catcher starts below the corners' strip, so the strip has one of its own (Jay,
-    // 2026-10-18: a tap between Home and the cog left the popover open).
-    it.each([
-      ['the player picker', 'PLAYER 1', 'Manage'],
-      ['Difficulty', 'DIFFICULTY, ANY', 'Medium']
-    ])("closes %s's popover on a press in the corners' strip, which has nothing to press with none open", async (_picker, trigger, row) => {
-      const screen = await renderLoadout()
-      const strip = () => within(screen.getByTestId('loadout-corner-press-away', { includeHiddenElements: true }))
-      expect(strip().queryByLabelText('Dismiss', { includeHiddenElements: true })).toBeNull()
-
-      await fireEvent.press(screen.getByLabelText(trigger))
-      expect(screen.getByText(row)).toBeTruthy()
-      await fireEvent.press(strip().getByLabelText('Dismiss', { includeHiddenElements: true }))
-
-      expect(screen.queryByText(row)).toBeNull()
-      expect(strip().queryByLabelText('Dismiss', { includeHiddenElements: true })).toBeNull()
     })
 
     // Opening one closes the other: they share the page's popover host.
@@ -979,7 +967,6 @@ describe('LoadoutScreen (Single Player)', () => {
       const screen = await renderLoadout()
 
       await setActivePlayer(OTHER)
-      expect(ready(screen).props.accessibilityHint).toBe('Starts a new puzzle')
       await fireEvent.press(ready(screen))
 
       expect(screen.queryByText('Abandon This Puzzle?')).toBeNull()
@@ -1015,11 +1002,11 @@ describe('LoadoutScreen (Single Player)', () => {
   })
 
   describe('header and Android back', () => {
-    // Like the other games' loadouts (Jay, 2026-10-18): no title, and Home in the corner, as on the
-    // game screen, rather than a back arrow.
-    it('has no title', async () => {
+    // The shell's table (Jay, 2026-12-10): the game's name in the header, beside Back.
+    it('names the game beside Back', async () => {
       const screen = await renderLoadout()
 
+      expect(screen.getByRole('header', { name: 'Hangman' })).toBeTruthy()
       expect(screen.queryByText('Single Player')).toBeNull()
     })
 
@@ -1062,9 +1049,8 @@ describe('LoadoutScreen (Single Player)', () => {
         expect(panelHidden(screen, 'packs-screen-panel')).toBe(true)
         expect(mockRouter.replace).not.toHaveBeenCalled()
 
-        expect(await pressAndroidBack()).toBe(true)
-        // The router mock's canGoBack is false, so safeBack replaces with Home.
-        expect(mockRouter.replace).toHaveBeenCalledWith('/')
+        // Nothing open, so it's the router's: the stack steps back.
+        expect(await pressAndroidBack()).toBe(false)
       })
 
       // Jay, 2026-10-20: nothing to play from, so it stays open until a pack is picked.
@@ -1097,8 +1083,7 @@ describe('LoadoutScreen (Single Player)', () => {
         expect(mockRouter.replace).not.toHaveBeenCalled()
         await waitFor(() => expect(find()).toBeNull())
 
-        expect(await pressAndroidBack()).toBe(true)
-        expect(mockRouter.replace).toHaveBeenCalledWith('/')
+        expect(await pressAndroidBack()).toBe(false)
       })
 
       // The page's own, through its one listener: an open picker's popover closes before anything else.
@@ -1116,10 +1101,10 @@ describe('LoadoutScreen (Single Player)', () => {
         expect(await pressAndroidBack()).toBe(true)
         expect(screen.queryByText(row)).toBeNull()
         expect(mockRouter.replace).not.toHaveBeenCalled()
-        expect(backListeners).toHaveLength(1)
+        // The game's (Choose Packs) and the shell page's (Settings, a menu).
+        expect(backListeners).toHaveLength(2)
 
-        expect(await pressAndroidBack()).toBe(true)
-        expect(mockRouter.replace).toHaveBeenCalledWith('/')
+        expect(await pressAndroidBack()).toBe(false)
         measure.mockRestore()
       })
 
@@ -1162,8 +1147,7 @@ describe('LoadoutScreen (Single Player)', () => {
         expect(panelHidden(screen, 'packs-screen-panel')).toBe(true)
         expect(mockRouter.replace).not.toHaveBeenCalled()
 
-        expect(await pressAndroidBack()).toBe(true)
-        expect(mockRouter.replace).toHaveBeenCalledWith('/')
+        expect(await pressAndroidBack()).toBe(false)
       })
 
       it("closes Choose Packs' pack browser first, leaving Choose Packs open, then Choose Packs, then goes back", async () => {
@@ -1180,16 +1164,16 @@ describe('LoadoutScreen (Single Player)', () => {
         expect(panelHidden(screen, 'packs-screen-panel')).toBe(true)
         expect(mockRouter.replace).not.toHaveBeenCalled()
 
-        expect(await pressAndroidBack()).toBe(true)
-        expect(mockRouter.replace).toHaveBeenCalledWith('/')
+        expect(await pressAndroidBack()).toBe(false)
       })
 
-      // Re-adding it whenever what's open changed would put it ahead of a confirm opened in the same
-      // commit (see above), so it reads what's open through refs and is added once per focus.
-      it('adds its listener once, however many drawers open and close over the page', async () => {
+      // Re-adding them whenever what's open changed would put them ahead of a confirm opened in the same
+      // commit (see above), so each reads what's open through refs and is added once per focus: the game's
+      // (Choose Packs), then the shell page's (Settings, a menu), which runs first.
+      it('adds its listeners once, however many drawers open and close over the page', async () => {
         const screen = await renderLoadout()
-        expect(addEventListener).toHaveBeenCalledTimes(1)
-        const [shellListener] = backListeners
+        expect(addEventListener).toHaveBeenCalledTimes(2)
+        const listeners = [...backListeners]
 
         await openPackBrowser(screen, PACK_A.label)
         await pressAndroidBack()
@@ -1199,8 +1183,8 @@ describe('LoadoutScreen (Single Player)', () => {
 
         // Every press closed something, so none of them left the page.
         expect(mockRouter.replace).not.toHaveBeenCalled()
-        expect(addEventListener).toHaveBeenCalledTimes(1)
-        expect(backListeners).toEqual([shellListener])
+        expect(addEventListener).toHaveBeenCalledTimes(2)
+        expect(backListeners).toEqual(listeners)
       })
 
       it('drops its listener, without an error, when unmounted with drawers open', async () => {
@@ -1242,10 +1226,9 @@ describe('LoadoutScreen (Single Player)', () => {
           await setFocused(screen, true)
 
           expect(panelHidden(screen, 'packs-screen-panel')).toBe(true)
-          expect(backListeners).toHaveLength(1)
-          // Nothing open any more, so back goes straight back.
-          expect(await pressAndroidBack()).toBe(true)
-          expect(mockRouter.replace).toHaveBeenCalledWith('/')
+          expect(backListeners).toHaveLength(2)
+          // Nothing open any more, so back is the router's.
+          expect(await pressAndroidBack()).toBe(false)
         })
 
         it.each([
@@ -1285,12 +1268,7 @@ describe('LoadoutScreen (Single Player)', () => {
 // The Settings sheet and Android back on the Pass & Play door's page. The rest of it is
 // PassAndPlayLoadout.test.tsx's, and its Ready while the players write PnpFlow.test.tsx's.
 describe('LoadoutScreen (Pass & Play)', () => {
-  const renderPnpLoadout = () =>
-    render(
-      <Providers>
-        <LoadoutScreen />
-      </Providers>
-    )
+  const renderPnpLoadout = () => render(<Providers>{loadoutFor()}</Providers>)
 
   beforeEach(() => {
     jest.clearAllMocks()
@@ -1335,12 +1313,11 @@ describe('LoadoutScreen (Pass & Play)', () => {
     })
     afterEach(() => addEventListener.mockRestore())
 
-    // No drawers of its own any more, so there's nothing for back to close first.
-    it('goes straight back', async () => {
+    // Nothing open, so back is the router's: the stack steps back.
+    it('leaves back to the router with nothing open', async () => {
       await renderPnpLoadout()
 
-      expect(await pressAndroidBack()).toBe(true)
-      expect(mockRouter.replace).toHaveBeenCalledWith('/')
+      expect(await pressAndroidBack()).toBe(false)
     })
 
     it('closes the Settings sheet first, then goes back', async () => {
@@ -1351,8 +1328,7 @@ describe('LoadoutScreen (Pass & Play)', () => {
       expect(mockRouter.replace).not.toHaveBeenCalled()
       await waitFor(() => expect(screen.queryByTestId('dialog')).toBeNull())
 
-      expect(await pressAndroidBack()).toBe(true)
-      expect(mockRouter.replace).toHaveBeenCalledWith('/')
+      expect(await pressAndroidBack()).toBe(false)
     })
   })
 })

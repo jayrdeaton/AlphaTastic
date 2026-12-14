@@ -1,5 +1,5 @@
 import { Button } from '@rific/feedback-press'
-import { overlayActionStyles, OverlayBackdrop, OverlayCard, SecondaryButton, useCompactDialog, useOverlayCardColors } from '@tastic/hud/chrome'
+import { overlayActionStyles, OverlayBackdrop, OverlayCard, SecondaryButton, useOverlayCardColors } from '@tastic/hud/chrome'
 import type { Profile } from '@tastic/profile'
 import { JSX, useEffect, useRef } from 'react'
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native'
@@ -33,7 +33,6 @@ export type PuzzleTurnCardProps = {
 const PuzzleTurnCardBody = ({ visible, name, profile, message, standings, highlightId, onReady, onBack }: PuzzleTurnCardProps): JSX.Element | null => {
   const theme = useTheme()
   const { fg } = useOverlayCardColors()
-  const { compact, onLayout } = useCompactDialog()
   const onBackRef = useRef(onBack)
 
   useEffect(() => {
@@ -52,9 +51,9 @@ const PuzzleTurnCardBody = ({ visible, name, profile, message, standings, highli
 
   return (
     <Portal>
-      <OverlayBackdrop style={styles.overlay} onLayout={onLayout}>
+      <OverlayBackdrop style={styles.overlay}>
         <OverlayCard style={styles.card}>
-          <HandoffHeader title={`${name}'s Turn`} profile={profile} compact={compact} />
+          <HandoffHeader title={`${name}'s Turn`} profile={profile} />
           <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <Text testID='puzzle-turn-message' variant='bodyLarge' style={[styles.message, { color: fg }]}>
               {message}

@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { JSX } from 'react'
 
 import { GameScreen } from '@/components/GameScreen'
+import { useHangmanLoadout } from '@/components/HangmanLoadout'
 import { HangmanStatsSections } from '@/components/HangmanStats'
 import { gameRules } from '@/components/RulesSheet'
 import { HANGMAN_GAME_ID } from '@/constants/games'
@@ -11,7 +12,6 @@ import { parsePlayMode } from '@/utils/navigation'
 
 import { gameGuide } from './gameGuide'
 import { HangmanPreview } from './hangmanPreview'
-import { OWN_LOADOUT } from './ownLoadout'
 
 // The board: `mode` is a player's own puzzle (solo) or a written word (pnp), and `door` 'pnp' on a
 // solo board is the table's turns from the packs (see gameHref). Keyed on both: a share link can pop
@@ -30,7 +30,10 @@ export const hangman: GameDefinition = {
   blurb: 'Guess the word before the drawing is finished.',
   Preview: HangmanPreview,
   reducers: {},
-  useLoadout: OWN_LOADOUT,
+  // One to eight at the shell's table (Jay, 2026-12-10), the seats this app's own (pack.useTable).
+  maxPlayers: 8,
+  passAndPlay: true,
+  useLoadout: useHangmanLoadout,
   PlayScreen: HangmanPlayScreen,
   // The round is saved on every guess, so a cold launch comes back to the board.
   resumable: true,

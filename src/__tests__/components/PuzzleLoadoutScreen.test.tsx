@@ -3,13 +3,13 @@ import { fireEvent, render } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { View } from 'react-native'
 
-import { PuzzleLoadoutScreen } from '@/components/PuzzleLoadoutScreen'
 import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID, type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { roundActions } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
+import { loadoutFor, pickPeople, playersButton, removeSeat } from '@/testUtils/loadout'
 import { Providers } from '@/testUtils/Providers'
 import { puzzleGameHref } from '@/utils/navigation'
 import { GUEST_PLAYER_KEY, guestSeatKey } from '@/utils/players'
@@ -18,12 +18,7 @@ import { getPuzzleManifest } from '@/utils/puzzleCatalog'
 import { PUZZLE_GAME_SETUP } from '@/utils/puzzleOptions'
 import { drawWordSearch, type WordSearchBoard } from '@/utils/wordSearch'
 
-const renderPuzzleGame = (game: PuzzleGameId = WORD_SEARCH_GAME_ID, onShowHowToPlay?: () => void) =>
-  render(
-    <Providers>
-      <PuzzleLoadoutScreen game={game} onShowHowToPlay={onShowHowToPlay} />
-    </Providers>
-  )
+const renderPuzzleGame = (game: PuzzleGameId = WORD_SEARCH_GAME_ID) => render(<Providers>{loadoutFor(game)}</Providers>)
 
 describe('the setup pages', () => {
   let measureInWindow: jest.SpyInstance
@@ -38,24 +33,24 @@ describe('the setup pages', () => {
   afterEach(() => measureInWindow.mockRestore())
 
   describe('the puzzle games', () => {
-    // No title, as Hangman's page has none (Jay, 2026-11-19); each pill captioned with its setting.
+    // The game's name in the header beside Back (the shell's table, Jay 2026-12-10); each pill captioned
+    // with its setting.
     it.each([
       [WORD_SEARCH_GAME_ID, 'Word Search', 'GRID, MEDIUM', 'DIRECTIONS, DIAGONAL', '10 words on a 12 by 12 grid, including diagonals'],
       [JUMBLE_GAME_ID, 'Jumble', 'ROUND, 5 ANSWERS', 'LENGTH, MEDIUM', '5 answers, up to 2 words and 12 letters'],
       [CRYPTOGRAM_GAME_ID, 'Cryptogram', 'LENGTH, MEDIUM', 'HEAD START, 3 LETTERS', 'Answers up to 36 letters, with 3 code letters solved']
-    ] as const)('gives %s its own picture, captioned settings and Ready, and no title', async (game, title, first, second, summary) => {
+    ] as const)('gives %s its name, its own picture, captioned settings and Ready', async (game, title, first, second, summary) => {
       const screen = await renderPuzzleGame(game)
 
-      expect(screen.queryByRole('header', { name: title })).toBeNull()
-      expect(screen.queryByText(title)).toBeNull()
+      expect(screen.getByRole('header', { name: title })).toBeTruthy()
       expect(screen.getByTestId(`${game}-art`, { includeHiddenElements: true })).toBeTruthy()
       expect(screen.getByLabelText(first)).toBeTruthy()
       expect(screen.getByLabelText(second)).toBeTruthy()
       expect(screen.getByTestId('puzzle-summary')).toHaveTextContent(summary)
       expect(screen.queryByText('1 Player')).toBeNull()
-      expect(screen.getByLabelText('Add player')).toBeTruthy()
+      expect(playersButton(screen)).toBeTruthy()
 
-      await fireEvent.press(screen.getByText('Ready'))
+      await fireEvent.press(screen.getByLabelText('READY?'))
       expect(router.push).toHaveBeenCalledWith(puzzleGameHref(game))
     })
 
@@ -66,7 +61,7 @@ describe('the setup pages', () => {
         const screen = await renderPuzzleGame()
         expect(screen.queryByLabelText('TIMER, 45 SECONDS')).toBeNull()
 
-        await fireEvent.press(screen.getByLabelText('Add player'))
+        await pickPeople(screen, 2)
 
         expect(store.getState().round.pnp.session.players).toHaveLength(2)
         expect(screen.getByLabelText('TIMER, 45 SECONDS')).toBeTruthy()
@@ -78,7 +73,7 @@ describe('the setup pages', () => {
         const screen = await renderPuzzleGame()
         expect(screen.getAllByLabelText('PLAYER 1')).toHaveLength(1)
 
-        await fireEvent.press(screen.getByLabelText('Add player'))
+        await pickPeople(screen, 2)
 
         expect(screen.getAllByLabelText('PLAYER 1')).toHaveLength(1)
         expect(screen.getAllByLabelText('PLAYER 2')).toHaveLength(1)
@@ -86,10 +81,10 @@ describe('the setup pages', () => {
 
       it("takes turns from Ready without touching Hangman's session", async () => {
         const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
-        await fireEvent.press(screen.getByLabelText('Add player'))
+        await pickPeople(screen, 2)
         const hangman = store.getState().round.pnp
 
-        await fireEvent.press(screen.getByText('Ready'))
+        await fireEvent.press(screen.getByLabelText('READY?'))
 
         expect(router.push).toHaveBeenCalledWith(puzzleGameHref(JUMBLE_GAME_ID, 'pnp'))
         expect(store.getState().round.pnp).toBe(hangman)
@@ -102,12 +97,12 @@ describe('the setup pages', () => {
         store.dispatch(roundActions.focusPnpSeat('p2'))
         const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
 
-        await fireEvent.press(screen.getByText('Ready'))
+        await fireEvent.press(screen.getByLabelText('READY?'))
 
         expect(router.push).not.toHaveBeenCalled()
         expect(store.getState().round.pnp.session.focusedId).toBe('p1')
         // Theirs now, with nothing to play: Ready is off until they choose a pack.
-        await fireEvent.press(screen.getByText('Ready'))
+        await fireEvent.press(screen.getByLabelText('READY?'))
         expect(router.push).not.toHaveBeenCalled()
       })
 
@@ -118,7 +113,7 @@ describe('the setup pages', () => {
         expect(store.getState().playerSettings[guestSeatKey('p2')]?.packKeys ?? null).toBeNull()
         const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
 
-        await fireEvent.press(screen.getByText('Ready'))
+        await fireEvent.press(screen.getByLabelText('READY?'))
 
         expect(router.push).toHaveBeenCalledWith(puzzleGameHref(JUMBLE_GAME_ID, 'pnp'))
       })
@@ -146,7 +141,7 @@ describe('the setup pages', () => {
         store.dispatch(roundActions.recordPuzzleTurn({ game: CRYPTOGRAM_GAME_ID, seatId: 'p1', points: 3 }))
         const screen = await renderPuzzleGame()
 
-        await fireEvent.press(screen.getByLabelText('Remove Player 1'))
+        await removeSeat(screen, 'Player 1')
         expect(screen.getByText('Their standing this session goes with them.')).toBeTruthy()
         expect(store.getState().round.pnp.session.players).toHaveLength(2)
         await fireEvent.press(screen.getByText('Remove'))
@@ -157,13 +152,12 @@ describe('the setup pages', () => {
     })
 
     it("opens the game's How to Play cards from Settings' row", async () => {
-      const onShowHowToPlay = jest.fn()
-      const screen = await renderPuzzleGame(JUMBLE_GAME_ID, onShowHowToPlay)
+      const screen = await renderPuzzleGame(JUMBLE_GAME_ID)
 
       await fireEvent.press(screen.getByLabelText('Settings'))
       await fireEvent.press(screen.getByText('How to Play'))
 
-      expect(onShowHowToPlay).toHaveBeenCalledTimes(1)
+      expect(await screen.findByText('Spell the Answer')).toBeTruthy()
     })
 
     it("saves a change as this player's, for this game alone", async () => {
@@ -183,7 +177,7 @@ describe('the setup pages', () => {
       store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: [] }))
       const screen = await renderPuzzleGame()
 
-      await fireEvent.press(screen.getByText('Ready'))
+      await fireEvent.press(screen.getByLabelText('READY?'))
       expect(router.push).not.toHaveBeenCalled()
     })
 
@@ -207,14 +201,12 @@ describe('the setup pages', () => {
       it('offers no New Puzzle with nothing started', async () => {
         const fresh = await renderPuzzleGame()
         expect(fresh.queryByText('New Puzzle')).toBeNull()
-        expect(fresh.getByHintText('Starts a new puzzle')).toBeTruthy()
         await fresh.unmount()
 
         // An untouched one is just what Ready picks back up.
         leave(0)
         const untouched = await renderPuzzleGame()
         expect(untouched.queryByText('New Puzzle')).toBeNull()
-        expect(untouched.getByHintText('Continues your puzzle')).toBeTruthy()
       })
 
       it('continues a started puzzle from Ready, even with no pack selected', async () => {
@@ -222,8 +214,7 @@ describe('the setup pages', () => {
         store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: [] }))
         const screen = await renderPuzzleGame()
 
-        expect(screen.getByHintText('Continues your puzzle')).toBeTruthy()
-        await fireEvent.press(screen.getByText('Ready'))
+        await fireEvent.press(screen.getByLabelText('READY?'))
         expect(router.push).toHaveBeenCalledWith(puzzleGameHref(WORD_SEARCH_GAME_ID))
         expect(waiting()?.id).toBe('left')
       })
@@ -263,10 +254,10 @@ describe('the setup pages', () => {
       it('leaves it alone with two or more at the table, who take turns', async () => {
         leave(1)
         const screen = await renderPuzzleGame()
-        await fireEvent.press(screen.getByLabelText('Add player'))
+        await pickPeople(screen, 2)
 
         expect(screen.queryByText('New Puzzle')).toBeNull()
-        await fireEvent.press(screen.getByText('Ready'))
+        await fireEvent.press(screen.getByLabelText('READY?'))
         expect(waiting()?.id).toBe('left')
       })
     })

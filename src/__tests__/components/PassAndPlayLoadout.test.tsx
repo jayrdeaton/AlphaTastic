@@ -7,7 +7,6 @@ import { router, useIsFocused } from 'expo-router'
 import { BackHandler, StyleSheet, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 
-import { LoadoutScreen } from '@/components/LoadoutScreen'
 import { DEFAULT_MODE } from '@/modes/registry'
 import { achievementsActions } from '@/redux/achievementsSlice'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
@@ -15,13 +14,14 @@ import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { DEFAULT_HARMONY, playerThemeActions } from '@/redux/playerThemeSlice'
 import { roundActions, type SavedPuzzle, selectSoloRound } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
+import { loadoutFor, peopleChoice, pickPeople, playersButton, removeSeat } from '@/testUtils/loadout'
 import { Providers } from '@/testUtils/Providers'
 import { seatTwoWriting } from '@/testUtils/table'
 import { GUEST_PLAYER_KEY, guestSeatKey } from '@/utils/players'
 import { getPuzzleManifest } from '@/utils/puzzleCatalog'
 
 // The Pass & Play page (Jay, 2026-10-18): the Single Player page's layout, with the table in place of
-// the one player (seats with focus, Add player, remove, standings badges, New session) and the word
+// the one player (seats with focus, the Players button, remove, standings badges, New session) and the word
 // source, and its Ready on the packs (pack turns). Ready while the players write, and New
 // session, are PnpFlow.test.tsx's.
 
@@ -52,10 +52,14 @@ const seat = (id: string, profile: Profile | null) => store.dispatch(roundAction
 type BackListener = () => boolean | null | undefined
 let backListeners: BackListener[] = []
 let addBackListener: jest.SpyInstance
-const pressBack = () =>
-  act(async () => {
-    for (const listener of [...backListeners].reverse()) if (listener()) return
+// Whether a listener took the press: none does with nothing open, and then it's the router's.
+const pressBack = async () => {
+  let handled = false
+  await act(async () => {
+    for (const listener of [...backListeners].reverse()) if (listener()) return void (handled = true)
   })
+  return handled
+}
 
 // A seat's popover only shows once hud's useAutoAlign has measured its trigger, and the jest preset's
 // View never answers measureInWindow: this one does, from near the page's top left.
@@ -87,17 +91,12 @@ afterEach(() => {
   measure.mockRestore()
 })
 
-const renderLoadout = () =>
-  render(
-    <Providers>
-      <LoadoutScreen />
-    </Providers>
-  )
+const renderLoadout = () => render(<Providers>{loadoutFor()}</Providers>)
 type Screen = Awaited<ReturnType<typeof renderLoadout>>
 
 // A seat's pill is named for whoever sits there, as the fleet's pickers write it.
 const pill = (screen: Screen, name: string) => screen.getByLabelText(name.toUpperCase())
-const ready = (screen: Screen) => screen.getByRole('button', { name: 'Ready' })
+const ready = (screen: Screen) => screen.getByLabelText('READY?')
 
 describe('the Pass & Play page', () => {
   // One page for any number of players (Jay, 2026-11-19): a fresh table is one guest on the packs,
@@ -108,7 +107,7 @@ describe('the Pass & Play page', () => {
 
     expect(names()).toEqual(['Player 1'])
     expect(session()).toMatchObject({ focusedId: 'p1', source: 'packs' })
-    expect(screen.getByLabelText('Add player')).toBeTruthy()
+    expect(playersButton(screen)).toBeTruthy()
     expect(screen.queryByLabelText(/^Remove /)).toBeNull()
     expect(screen.queryByText('Write-In')).toBeNull()
     // Nothing decided yet: no standings, and no session to clear.
@@ -121,12 +120,12 @@ describe('the Pass & Play page', () => {
     store.dispatch(roundActions.reset())
     const screen = await renderLoadout()
 
-    await fireEvent.press(screen.getByLabelText('Add player'))
+    await pickPeople(screen, 2)
     await fireEvent.press(screen.getByText('Write-In'))
     expect(session().source).toBe('write')
 
     await fireEvent.press(pill(screen, 'Player 2'))
-    await fireEvent.press(screen.getByLabelText('Remove Player 2'))
+    await removeSeat(screen, 'Player 2')
 
     expect(names()).toEqual(['Player 1'])
     expect(session().source).toBe('packs')
@@ -140,7 +139,7 @@ describe('the Pass & Play page', () => {
     expect(screen.getByLabelText('Classic art')).toBeTruthy()
     expect(screen.getByText('Packs')).toBeTruthy()
     expect(screen.getByText('Write-In')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Ready' })).toBeTruthy()
+    expect(screen.getByLabelText('READY?')).toBeTruthy()
     // No list of rows any more: the seats are pills, and the standings ride on them.
     for (const gone of ['Players', 'Standings', 'Words', 'Add Player', 'Continue', 'New Session']) expect(screen.queryByText(gone)).toBeNull()
   })
@@ -154,40 +153,70 @@ describe('the Pass & Play page', () => {
   })
 
   describe('seats', () => {
-    it('adds guests up to eight, each named for its seat, then turns Add player off', async () => {
+    // Who plays is the Players button after the last seat (Jay, 2026-12-11): PEOPLE runs 1 to 8, and a new count
+    // seats guests at the end or drops the last seats.
+    it('adds guests up to eight from the Players button, each named for its seat', async () => {
       const screen = await renderLoadout()
 
-      await fireEvent.press(screen.getByLabelText('Add player'))
+      await pickPeople(screen, 3)
       expect(names()).toEqual(['Player 1', 'Player 2', 'Player 3'])
       expect(pill(screen, 'Player 3')).toBeTruthy()
+      expect(screen.getByLabelText('PLAYERS, 3')).toBeTruthy()
 
-      for (let i = 0; i < 5; i++) await fireEvent.press(screen.getByLabelText('Add player'))
-      expect(names()).toHaveLength(8)
-      expect(screen.getByLabelText('Add player').props.accessibilityState?.disabled).toBe(true)
-      await fireEvent.press(screen.getByLabelText('Add player'))
-      expect(names()).toHaveLength(8)
+      // The menu stays open on a pick (Jay, 2026-12-12: a count, then the CPUs, without opening it twice), on the
+      // new count, with nothing past eight.
+      await fireEvent.press(playersButton(screen))
+      await fireEvent.press(peopleChoice(screen, 8))
+      expect(names()).toEqual(['Player 1', 'Player 2', 'Player 3', 'Player 4', 'Player 5', 'Player 6', 'Player 7', 'Player 8'])
+      expect(peopleChoice(screen, 8).props.accessibilityState?.selected).toBe(true)
+      expect(screen.queryByLabelText('9 people')).toBeNull()
     })
 
-    // Jay, 2026-10-18: at the end of the seats it moved with every seat added, which made adding
-    // several in a row harder. In the corners' strip it never moves.
-    it("keeps Add player in the corners' strip, out of the seats' row", async () => {
+    it('drops the last seats for fewer people, asking first where a standing goes with one', async () => {
+      store.dispatch(roundActions.addPnpPlayer())
+      winRound()
       const screen = await renderLoadout()
 
-      expect(screen.getByLabelText('Add player')).toBeTruthy()
-      expect(within(screen.getByTestId('loadout-players')).queryByLabelText('Add player')).toBeNull()
+      await pickPeople(screen, 2)
+      expect(names()).toEqual(['Player 1', 'Player 2'])
+      expect(screen.queryByText('Remove Player 3?')).toBeNull()
+
+      await pickPeople(screen, 1)
+      expect(screen.getByText('Remove Player 2?')).toBeTruthy()
+      expect(names()).toEqual(['Player 1', 'Player 2'])
+
+      await fireEvent.press(screen.getByText('Remove'))
+      expect(names()).toEqual(['Player 1'])
+      expect(session().focusedId).toBe('p1')
     })
 
-    it("closes an open seat's picker as it adds, so none is left over the new seat", async () => {
+    // In the seats' row after the last seat, kept there when the seats are dragged (Jay, 2026-12-11); there's no
+    // Add player in the header any more.
+    it('puts the Players button after the seats, with no Add player in the header', async () => {
+      const screen = await renderLoadout()
+
+      expect(within(screen.getByTestId('table-seats')).getByLabelText(/^PLAYERS, /)).toBeTruthy()
+      expect(screen.queryByLabelText('Add player')).toBeNull()
+    })
+
+    // With a seat's picker open, the rest of the seats' row lets a press through to what closes it (the shell's
+    // table), the Players button too, so no menu is left over a seat about to come or go.
+    it("lets a press on the Players button through to close an open seat's picker first", async () => {
       const screen = await renderLoadout()
       await fireEvent.press(pill(screen, 'Player 1'))
       expect(screen.getByText('Manage')).toBeTruthy()
+      expect(screen.getByTestId('players-slot').props.pointerEvents).toBe('none')
 
-      await fireEvent.press(screen.getByLabelText('Add player'))
-
-      expect(names()).toEqual(['Player 1', 'Player 2', 'Player 3'])
+      await fireEvent(screen.getByTestId('table-seats-block'), 'responderRelease')
       expect(screen.queryByText('Manage')).toBeNull()
+      expect(screen.getByTestId('players-slot').props.pointerEvents).toBe('auto')
+
+      await pickPeople(screen, 3)
+      expect(names()).toEqual(['Player 1', 'Player 2', 'Player 3'])
     })
 
+    // Jay tried one press opening the picker too (2026-12-12) and went back: walking the players through their art took
+    // an extra press each, since an open menu takes the next press.
     it("focuses a seat on the first press, making its player the page's, and opens its picker on the next", async () => {
       store.dispatch(profilesActions.setAll([ALICE]))
       seat('p2', ALICE)
@@ -207,6 +236,7 @@ describe('the Pass & Play page', () => {
 
       expect(screen.getByText('Manage')).toBeTruthy()
       expect(screen.getByLabelText('Color, AlphaTastic only')).toBeTruthy()
+      expect(screen.getByLabelText('Remove Alice')).toBeTruthy()
     })
 
     // Whoever a game (Pass & Play hands the device around) or Single Player left playing.
@@ -247,7 +277,7 @@ describe('the Pass & Play page', () => {
       store.dispatch(roundActions.focusPnpSeat('p2'))
       const screen = await renderLoadout()
 
-      await fireEvent.press(screen.getByLabelText('Remove Player 2'))
+      await removeSeat(screen, 'Player 2')
 
       expect(screen.queryByText('Remove Player 2?')).toBeNull()
       expect(session().players.map((player) => [player.id, player.name])).toEqual([
@@ -258,21 +288,20 @@ describe('the Pass & Play page', () => {
       expect(session().focusedId).toBe('p3')
     })
 
-    it('offers to remove only the focused seat, down to one', async () => {
+    it("offers Remove in the shown seat's own menu, down to one", async () => {
       store.dispatch(roundActions.addPnpPlayer())
       const screen = await renderLoadout()
-      expect(screen.getAllByLabelText(/^Remove /).map((button) => button.props.accessibilityLabel)).toEqual(['Remove Player 1'])
+      // No x on any seat: Remove is only in an open seat's menu.
+      expect(screen.queryByLabelText(/^Remove Player/)).toBeNull()
 
-      await fireEvent.press(pill(screen, 'Player 2'))
-
-      expect(screen.getAllByLabelText(/^Remove /).map((button) => button.props.accessibilityLabel)).toEqual(['Remove Player 2'])
-      await fireEvent.press(screen.getByLabelText('Remove Player 2'))
+      await removeSeat(screen, 'Player 2')
       expect(names()).toEqual(['Player 1', 'Player 2'])
-      expect(screen.getAllByLabelText(/^Remove /).map((button) => button.props.accessibilityLabel)).toEqual(['Remove Player 2'])
-
-      await fireEvent.press(screen.getByLabelText('Remove Player 2'))
+      await removeSeat(screen, 'Player 2')
       expect(names()).toEqual(['Player 1'])
-      expect(screen.queryByLabelText(/^Remove /)).toBeNull()
+
+      // The last seat's menu has no Remove.
+      await fireEvent.press(pill(screen, 'Player 1'))
+      expect(screen.queryByLabelText(/^Remove Player/)).toBeNull()
     })
 
     // Jay, 2026-10-20: a parent's seat, for the children to play on their own. Seat 1's guest is Single
@@ -286,7 +315,7 @@ describe('the Pass & Play page', () => {
       store.dispatch(roundActions.startSolo({ playerKey: GUEST_PLAYER_KEY, puzzle: CAT }))
       const screen = await renderLoadout()
 
-      await fireEvent.press(screen.getByLabelText('Remove Player 1'))
+      await removeSeat(screen, 'Player 1')
 
       expect(session().players.map((player) => player.id)).toEqual(['p2', 'p3'])
       expect(session().focusedId).toBe('p2')
@@ -301,7 +330,7 @@ describe('the Pass & Play page', () => {
       store.dispatch(roundActions.focusPnpSeat('p2'))
       const screen = await renderLoadout()
 
-      await fireEvent.press(screen.getByLabelText('Remove Player 2'))
+      await removeSeat(screen, 'Player 2')
       expect(screen.getByText('Remove Player 2?')).toBeTruthy()
       expect(screen.getByText('Their standing this session goes with them.')).toBeTruthy()
 
@@ -309,7 +338,7 @@ describe('the Pass & Play page', () => {
       expect(names()).toEqual(['Player 1', 'Player 2', 'Player 3'])
       await waitFor(() => expect(screen.queryByText('Remove Player 2?')).toBeNull())
 
-      await fireEvent.press(screen.getByLabelText('Remove Player 2'))
+      await removeSeat(screen, 'Player 2')
       await fireEvent.press(screen.getByText('Remove'))
       expect(names()).toEqual(['Player 1', 'Player 2'])
       expect(session().standings).toEqual({})
@@ -321,7 +350,7 @@ describe('the Pass & Play page', () => {
       store.dispatch(roundActions.focusPnpSeat('p2'))
       const screen = await renderLoadout()
 
-      await fireEvent.press(screen.getByLabelText('Remove Player 2'))
+      await removeSeat(screen, 'Player 2')
       expect(screen.getByText('The word waiting on the board goes too.')).toBeTruthy()
 
       await fireEvent.press(screen.getByText('Remove'))
@@ -335,6 +364,7 @@ describe('the Pass & Play page', () => {
       const flex = (screen: Screen) => screen.getByTestId('sortable-flex')
       const drop = (screen: Screen, order: (keys: string[]) => string[]) => fireEvent(flex(screen), 'dragEnd', { order })
 
+      // The Players button has its own row above the seats (Jay, 2026-12-12), so New session is the one handle kept in place.
       it('lets the seats be dragged, each a handle, with New session kept at the end', async () => {
         winRound()
         const screen = await renderLoadout()
@@ -398,7 +428,7 @@ describe('the Pass & Play page', () => {
         const screen = await renderLoadout()
         expect(screen.getByTestId('seat-p1').props.onDismiss).toBeUndefined()
 
-        await fireEvent.press(screen.getByLabelText('Add player'))
+        await pickPeople(screen, 2)
 
         for (const id of ['p1', 'p2']) expect(screen.getByTestId(`seat-${id}`).props.onDismiss).toEqual(expect.any(Function))
       })
@@ -473,7 +503,7 @@ describe('the Pass & Play page', () => {
       const screen = await renderLoadout()
       expect(active()).toBeNull()
 
-      await fireEvent.press(screen.getByLabelText('Remove Player 2'))
+      await removeSeat(screen, 'Player 2')
 
       expect(session().focusedId).toBe('p3')
       expect(active()).toBe(ALICE.id)
@@ -533,23 +563,23 @@ describe('the Pass & Play page', () => {
       expect(store.getState().playerSettings[GUEST_PLAYER_KEY]).toBeUndefined()
     })
 
-    it('starts every guest seat on a color nobody else at the table is showing, spread across the wheel, in the default harmony', async () => {
+    it('starts every guest seat on a color nobody else at the table is showing, the swatch most unlike them, in the default harmony', async () => {
       // Single Player's guest sits first in Red, and the third seat's guest already has Orange: the others
-      // land across the wheel from both (see guestSeats.ts).
+      // take the swatches that look most unlike both, by the shell's colorDistance (see guestSeats.ts).
       store.dispatch(playerThemeActions.setPlayerTheme({ playerKey: GUEST_PLAYER_KEY, theme: { color: defaultColors[0].value, harmony: DEFAULT_HARMONY } }))
       store.dispatch(roundActions.addPnpPlayer())
       store.dispatch(roundActions.addPnpPlayer())
       store.dispatch(playerThemeActions.setPlayerTheme({ playerKey: guestSeatKey('p3'), theme: { color: defaultColors[2].value, harmony: 'triadic' } }))
       const screen = await renderLoadout()
 
-      expect([colorOf('p2'), colorOf('p3'), colorOf('p4')]).toEqual([defaultColors.find((color) => color.label === 'Sky')!.value, defaultColors[2].value, defaultColors.find((color) => color.label === 'Emerald')!.value])
-      expect(store.getState().playerTheme[guestSeatKey('p2')]).toEqual({ color: defaultColors.find((color) => color.label === 'Sky')!.value, harmony: DEFAULT_HARMONY })
+      expect([colorOf('p2'), colorOf('p3'), colorOf('p4')]).toEqual([defaultColors.find((color) => color.label === 'Blue')!.value, defaultColors[2].value, defaultColors.find((color) => color.label === 'Magenta')!.value])
+      expect(store.getState().playerTheme[guestSeatKey('p2')]).toEqual({ color: defaultColors.find((color) => color.label === 'Blue')!.value, harmony: DEFAULT_HARMONY })
       // Single Player's guest keeps their own.
       expect(colorOf('p1')).toBe(defaultColors[0].value)
 
       // A seat added later skips every color at the table too.
-      await fireEvent.press(screen.getByLabelText('Add player'))
-      expect(colorOf('p5')).toBe(defaultColors.find((color) => color.label === 'Violet')!.value)
+      await pickPeople(screen, 5)
+      expect(colorOf('p5')).toBe(defaultColors.find((color) => color.label === 'Emerald')!.value)
     })
 
     it("draws each guest seat's pill in its own colors, and the focused seat's in the colors on screen, which are theirs", async () => {
@@ -615,7 +645,7 @@ describe('the Pass & Play page', () => {
       const screen = await renderLoadout()
       expect(activePlayer()).toEqual({ profileId: null, seatId: 'p3' })
 
-      await fireEvent.press(screen.getByLabelText('Remove Player 3'))
+      await removeSeat(screen, 'Player 3')
 
       expect(session().players.map((player) => player.id)).toEqual(['p1', 'p2'])
       expect(activePlayer()).toEqual({ profileId: null, seatId: 'p2' })
@@ -624,12 +654,12 @@ describe('the Pass & Play page', () => {
       expect(store.getState().round.solo[key]).toBeUndefined()
       expect(removeItem).toHaveBeenCalledWith(`hangman:puzzle_unlocks_v1:${key}`)
 
-      await fireEvent.press(screen.getByLabelText('Add player'))
+      await pickPeople(screen, 3)
 
       expect(session().players.map((player) => player.id)).toEqual(['p1', 'p2', 'p3'])
       expect(store.getState().playerSettings[key]).toBeUndefined()
       // Across the wheel from Single Player's guest's Red, at seat 1, and the Lime seat 2 was given.
-      expect(store.getState().playerTheme[key]).toEqual({ color: defaultColors.find((color) => color.label === 'Indigo')!.value, harmony: DEFAULT_HARMONY })
+      expect(store.getState().playerTheme[key]).toEqual({ color: defaultColors.find((color) => color.label === 'Cyan')!.value, harmony: DEFAULT_HARMONY })
       removeItem.mockRestore()
     })
 
@@ -651,15 +681,9 @@ describe('the Pass & Play page', () => {
   // reanimated mock animates nothing (an Animated.View is a plain View carrying the props), so these pin
   // what the page asks for: which views animate, and when not.
   describe('how the page moves', () => {
-    const layout = (screen: Screen, testID: string, height: number) => fireEvent(screen.getByTestId(testID, { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 343, height } } })
-    const laidOut = async () => {
-      const screen = await renderLoadout()
-      await layout(screen, 'loadout-players', 116)
-      await layout(screen, 'loadout-options', 290)
-      return screen
-    }
+    const laidOut = renderLoadout
     // react-native-sortables lays the seats out and glides them itself (src/__mocks__/react-native-sortables.ts
-    // carries its props): what the page sets is how a seat comes and goes.
+    // carries its props): what the shell's table sets is how a seat comes and goes.
     const seatMotion = (screen: Screen) => {
       const { itemEntering, itemExiting } = screen.getByTestId('sortable-flex').props
       return { itemEntering, itemExiting }
@@ -781,7 +805,6 @@ describe('the Pass & Play page', () => {
       expect({ ...store.getState().round.pnp, session: undefined }).toEqual({ ...written, session: undefined })
 
       await fireEvent.press(screen.getByText('Write-In'))
-      expect(ready(screen).props.accessibilityHint).toBe('Continues the session')
       await fireEvent.press(ready(screen))
       expect(router.push).toHaveBeenLastCalledWith({ pathname: '/play/[game]', params: { game: 'hangman', mode: 'pnp' } })
       expect({ ...store.getState().round.pnp, session: undefined }).toEqual({ ...written, session: undefined })
@@ -803,7 +826,6 @@ describe('the Pass & Play page', () => {
       store.dispatch(roundActions.focusPnpSeat('p2'))
       const screen = await renderLoadout()
 
-      expect(ready(screen).props.accessibilityHint).toBe('Starts with Player 1')
       await fireEvent.press(ready(screen))
 
       expect(session()).toMatchObject({ turnId: 'p1', recordedTurnRound: null })
@@ -820,7 +842,6 @@ describe('the Pass & Play page', () => {
       store.dispatch(roundActions.focusPnpSeat('p2'))
       const screen = await renderLoadout()
 
-      expect(ready(screen).props.accessibilityHint).toBe("Continues Alice's turn")
       await fireEvent.press(ready(screen))
 
       expect(session()).toMatchObject({ turnId: 'p1', recordedTurnRound: null })
@@ -839,7 +860,6 @@ describe('the Pass & Play page', () => {
 
       // Counted into the seat's badge, as a written word is.
       expect(screen.getByLabelText('Alice: 1 of 1 solved')).toBeTruthy()
-      expect(ready(screen).props.accessibilityHint).toBe('Starts with Player 2')
       await fireEvent.press(ready(screen))
 
       expect(session()).toMatchObject({ turnId: 'p2', recordedTurnRound: null })
@@ -853,7 +873,7 @@ describe('the Pass & Play page', () => {
       store.dispatch(playerSettingsActions.setPackKeys({ playerKey: BOB.id, packKeys: [] }))
       store.dispatch(roundActions.focusPnpSeat('p2'))
       const screen = await renderLoadout()
-      expect(ready(screen).props.accessibilityState?.disabled).toBeFalsy()
+      expect(screen.getByTestId('ready-holder').props.accessibilityState?.disabled).toBe(false)
 
       await fireEvent.press(ready(screen))
 
@@ -861,7 +881,7 @@ describe('the Pass & Play page', () => {
       expect(session()).toMatchObject({ focusedId: 'p1', turnId: null })
       expect(active()).toBe(BOB.id)
       expect(screen.getByText('Choose at least one pack to play.')).toBeTruthy()
-      expect(ready(screen).props.accessibilityState?.disabled).toBe(true)
+      expect(screen.getByTestId('ready-holder').props.accessibilityState?.disabled).toBe(true)
     })
 
     // Every puzzle comes by turns, from each player's own selection: Choose Packs' pack browser only
@@ -986,50 +1006,37 @@ describe('the Pass & Play page', () => {
 
       await pick(screen, 'Player 1', 'Manage')
 
-      expect(router.push).toHaveBeenCalledWith('/profiles')
+      expect(router.push).toHaveBeenCalledWith({ pathname: '/profiles', params: { seat: '1' } })
       expect(screen.queryByText('Manage')).toBeNull()
     })
 
-    it('closes on a press away, and when another seat is focused', async () => {
+    // A tap on another seat while the menu is open only closes it, as anywhere else on the page (Jay, 2026-12-10):
+    // the other seats take no touches then, and the seats' group closes the menu on what reaches it.
+    it('closes on a press away, a press on another seat included, which shows that seat only once closed', async () => {
       const screen = await renderLoadout()
       await fireEvent.press(pill(screen, 'Player 1'))
 
-      await fireEvent.press(screen.getByLabelText('Dismiss'))
+      await fireEvent.press(screen.getAllByLabelText('Dismiss').at(-1)!)
       expect(screen.queryByText('Manage')).toBeNull()
 
       await fireEvent.press(pill(screen, 'Player 1'))
-      await fireEvent.press(pill(screen, 'Player 2'))
+      expect(screen.getByTestId('seat-slot-p2').props.pointerEvents).toBe('none')
+      await fireEvent(screen.getByTestId('table-seats-block'), 'responderRelease')
       expect(screen.queryByText('Manage')).toBeNull()
+      expect(session().focusedId).toBe('p1')
+
+      await fireEvent.press(pill(screen, 'Player 2'))
       expect(session().focusedId).toBe('p2')
     })
 
-    // The page's own catcher starts below the corners' strip, so the strip has one of its own.
-    it("closes a seat's picker, and Difficulty's, on a press in the corners' strip", async () => {
-      store.dispatch(roundActions.setPnpSource('packs'))
-      const screen = await renderLoadout()
-      const pressStrip = () => fireEvent.press(within(screen.getByTestId('loadout-corner-press-away', { includeHiddenElements: true })).getByLabelText('Dismiss', { includeHiddenElements: true }))
-
-      await fireEvent.press(pill(screen, 'Player 1'))
-      expect(screen.getByText('Manage')).toBeTruthy()
-      await pressStrip()
-      expect(screen.queryByText('Manage')).toBeNull()
-
-      await fireEvent.press(screen.getByLabelText('DIFFICULTY, ANY'))
-      expect(screen.getByText('Medium')).toBeTruthy()
-      await pressStrip()
-      expect(screen.queryByText('Medium')).toBeNull()
-    })
-
-    it('closes an open seat picker on Android back first, then goes back', async () => {
+    it('closes an open seat picker on Android back first, then leaves back to the router', async () => {
       const screen = await renderLoadout()
       await fireEvent.press(pill(screen, 'Player 1'))
 
-      await pressBack()
+      expect(await pressBack()).toBe(true)
       expect(screen.queryByText('Manage')).toBeNull()
-      expect(router.replace).not.toHaveBeenCalled()
 
-      await pressBack()
-      expect(router.replace).toHaveBeenCalledWith('/')
+      expect(await pressBack()).toBe(false)
     })
 
     it('cancels the switch confirm on Android back, leaving the seat as it was', async () => {

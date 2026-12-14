@@ -1,4 +1,5 @@
-import { JSX, type ReactNode, useEffect } from 'react'
+import { JSX, type ReactNode, useEffect, useState } from 'react'
+import { Freeze } from 'react-freeze'
 import { StyleSheet, useWindowDimensions } from 'react-native'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 
@@ -8,6 +9,9 @@ import { BoardBackground } from './BoardBackground'
 
 // How long a layer takes to slide in or out.
 export const LAYER_MS = 300
+// How long after it starts sliding away a layer freezes: its slide, which runs on the UI thread, and a margin, since
+// this is a timer on the JS one and a layer frozen early would vanish before it reached the edge.
+export const FREEZE_AFTER_MS = LAYER_MS + 100
 
 export type FullScreenLayerProps = {
   visible: boolean
@@ -23,10 +27,25 @@ export type FullScreenLayerProps = {
 // costs nothing (its lists are long), and takes no taps there; whoever renders it keeps its own
 // content out of a screen reader's way while it's away. No motion with the system's Reduce Motion
 // on: it's just there, or gone.
+//
+// Once all the way off it's frozen (react-freeze): nothing in it re-renders while it waits, however much of
+// what it shows changes, and it catches up in one render as it comes back. Choose Packs' cards follow the
+// active player, and a seat shown on the setup page is the active player, its colors the whole app's, so every
+// switch of seat re-rendered all 58 of them out of sight: 7,199 of the 9,820 components a switch re-rendered
+// (Jay, 2026-12-10: "Why does switching between p1 selection and p6 selection take so long?"). It mounts
+// unfrozen, so its first render is still the screen's and a first open costs no more than any other.
 export const FullScreenLayer = ({ visible, from, children }: FullScreenLayerProps): JSX.Element => {
   const { width, height } = useWindowDimensions()
   const reduceMotion = useReducedMotion()
   const shown = useSharedValue(visible ? 1 : 0)
+  const [frozen, setFrozen] = useState(false)
+  // Thawed in the render that shows it, so it comes in drawn as it is now.
+  if (visible && frozen) setFrozen(false)
+  useEffect(() => {
+    if (visible) return
+    const timer = setTimeout(() => setFrozen(true), reduceMotion ? 0 : FREEZE_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [visible, reduceMotion])
   useEffect(() => {
     shown.value = reduceMotion ? (visible ? 1 : 0) : withTiming(visible ? 1 : 0, { duration: LAYER_MS, easing: REFLOW_EASING })
   }, [shown, visible, reduceMotion])
@@ -44,8 +63,10 @@ export const FullScreenLayer = ({ visible, from, children }: FullScreenLayerProp
   }, [from, shown, distance])
   return (
     <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, styles.layer, slideStyle]}>
-      <BoardBackground />
-      {children}
+      <Freeze freeze={!visible && frozen}>
+        <BoardBackground />
+        {children}
+      </Freeze>
     </Animated.View>
   )
 }

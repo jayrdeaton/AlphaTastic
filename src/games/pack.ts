@@ -13,6 +13,7 @@ import { labelType, TITLE_FONTS, titleType } from '@/constants/typography'
 import { hangman } from '@/games/hangman'
 import { cryptogram, jumble, wordSearch } from '@/games/puzzleGames'
 import { useActivePlayer } from '@/hooks/useActivePlayer'
+import { useAlphaTable } from '@/hooks/useAlphaTable'
 import { store, storeSource } from '@/redux/store'
 import { gameHref, loadoutHref, puzzleGameHref } from '@/utils/navigation'
 
@@ -54,6 +55,9 @@ export const pack: PackDefinition = {
   fonts: TITLE_FONTS,
   titleStyle: titleType,
   labelStyle: labelType,
+  // The Pass & Play table every game's setup page seats (the shell's TableLoadoutScreen): the round slice's
+  // session, since each player there keeps their own art, packs, colors and standings.
+  useTable: useAlphaTable,
   // Stats open on whoever is playing (Jay, 2026-11-19): a profile, or Everyone for a guest.
   useStatsPlayer,
   AchievementList: HangmanAchievementList,

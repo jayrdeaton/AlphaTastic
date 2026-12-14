@@ -378,7 +378,8 @@ describe('RoundEndDialog (Pass & Play)', () => {
     })
     afterEach(() => insets.mockRestore())
 
-    it('gives a long answer less room the more players there are, down to the floor', async () => {
+    // Above the floor even with eight: hud 0.44's compact header (its icon beside the title) left the answer 88 more.
+    it('gives a long answer less room the more players there are', async () => {
       await renderDialog({ phrase: LONG, guessedLetters: [] })
       const solo = answerSize()
 
@@ -390,11 +391,11 @@ describe('RoundEndDialog (Pass & Play)', () => {
 
       expect(twoPlayers).toBeLessThan(solo)
       expect(eightPlayers).toBeLessThan(twoPlayers)
-      expect(eightPlayers).toBe(20)
+      expect(eightPlayers).toBe(25)
     })
 
     // A pack turn's card has the solo card's progress row as well as the session's pieces.
-    it("fits a pack turn's card too, its pack progress included, down to the floor with a full table", async () => {
+    it("fits a pack turn's card too, its pack progress included, just above the floor with a full table", async () => {
       await renderDialog({ phrase: LONG, guessedLetters: [], passAndPlay: summary({ writerName: undefined, standings: standings(2) }), onBack: jest.fn() })
       const twoPlayers = answerSize()
 
@@ -404,7 +405,7 @@ describe('RoundEndDialog (Pass & Play)', () => {
       await renderDialog({ phrase: LONG, guessedLetters: [], passAndPlay: summary({ writerName: undefined, standings: standings(8) }), categoryProgress: { label: 'Phrases', unlockedCount: 1, totalCount: 900 }, onBack: jest.fn() })
 
       expect(withProgress).toBeLessThan(twoPlayers)
-      expect(answerSize()).toBe(20)
+      expect(answerSize()).toBe(21)
     })
 
     it('keeps a short answer at the headline size with a full table', async () => {
@@ -418,11 +419,11 @@ describe('RoundEndDialog (Pass & Play)', () => {
 describe('fitAnswerFontSize', () => {
   const words = (phrase: string) => phrase.split(' ').map((word) => word.length)
   // A 375 x 667 phone: the card's inside is 279 wide, and on a pack win (progress row, no unlocks)
-  // 667 less the 48 gutter, the card's 240 of chrome and the progress block's 62 leaves 317.
+  // 667 less the 48 gutter, the card's 152 of chrome and the progress block's 62 leaves 405.
   const longest = words('THE WOMAN IN THE HOUSE ACROSS THE STREET FROM THE GIRL IN THE WINDOW')
 
   it("shrinks the longest catalog answer to fit a small phone's card without scrolling", () => {
-    const fontSize = fitAnswerFontSize(longest, 279, 317)
+    const fontSize = fitAnswerFontSize(longest, 279, 405)
     const lines = (size: number) => {
       // The same greedy wrap the card's row does, at the 16 word gap.
       let count = 1
@@ -439,9 +440,9 @@ describe('fitAnswerFontSize', () => {
     const height = (size: number) => lines(size) * size + (lines(size) - 1) * size * 0.2
 
     expect(fontSize).toBeGreaterThan(20)
-    expect(height(fontSize)).toBeLessThanOrEqual(317)
+    expect(height(fontSize)).toBeLessThanOrEqual(405)
     // And it's the largest size that does.
-    expect(height(fontSize + 1)).toBeGreaterThan(317)
+    expect(height(fontSize + 1)).toBeGreaterThan(405)
   })
 
   it('stops shrinking for height at 20 and lets the card scroll instead', () => {

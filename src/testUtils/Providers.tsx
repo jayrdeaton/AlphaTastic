@@ -2,7 +2,7 @@ import MaskedView from '@react-native-masked-view/masked-view'
 import { Provider as AutoPaperProvider, themeActions, type ThemeSettings } from '@rific/auto-paper'
 import { FeedbackPressProvider, hapticActions, type HapticSettings, soundActions, type SoundSettings } from '@rific/feedback-press'
 import { Toaster, ToastProvider } from '@rific/toaster'
-import { PackProvider, ProfilesProvider, useProfiles } from '@tastic/shell'
+import { GuideHost, PackProvider, ProfilesProvider, useProfiles } from '@tastic/shell'
 import { type JSX, type ReactNode, useCallback } from 'react'
 import * as RNPaper from 'react-native-paper'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -54,7 +54,7 @@ export const Providers = ({ children }: { children: ReactNode }): JSX.Element =>
                 <PackProviders>
                   <Gate>
                     <ToastProvider paper={RNPaper}>
-                      {children}
+                      <GuideHost>{children}</GuideHost>
                       <Toaster position='top' wrapperStyle={toastStackFrame(375, { left: 0, right: 0 })} clearButton={null} historyButton={null} limit={1} labelStyle={smallTitleType} />
                     </ToastProvider>
                   </Gate>

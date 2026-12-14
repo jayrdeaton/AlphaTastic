@@ -15,7 +15,7 @@ export const harmonySwatchRenderer = (harmony: ColorHarmony): ProfileSwatchRende
     return place === 'chip' ? null : <PaletteSwatch color={color} harmony={harmony} size={size} />
   }
 
-// A player's harmony for the pickers inside it (see PlayerPicker): their color page previews the palette
+// A player's harmony for the pickers inside it (each seat's button on the setup page, through useAlphaTable's wrapSeat): their color page previews the palette
 // each color would give this player, and the Color row shows the one in effect. The Profiles screen wraps
 // itself in the active player's, for its edit rows' color pickers (see ManageProfilesScreen). Everything
 // else the package draws stays flat, chips included (there's no app-wide renderer).

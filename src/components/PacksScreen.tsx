@@ -119,7 +119,8 @@ export type PacksScreenHandle = {
 //
 // Memoized: it stays mounted (off the screen's edge) even while closed, its own pages with it, and is
 // heavy enough that re-rendering it on every unrelated change above is noticeable. Callers keep every
-// prop referentially stable (useCallback/useMemo) or this memo does nothing.
+// prop referentially stable (useCallback/useMemo) or this memo does nothing. While closed its layer is
+// frozen too (FullScreenLayer), so its list and pages don't re-render then even when its props change.
 export const PacksScreen = memo(({ visible, onDismiss, selectedKeys, onChangeSelectedKeys, packsVersion, onPacksChanged, mode, difficulty, onConfirm, ref }: PacksScreenProps): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()

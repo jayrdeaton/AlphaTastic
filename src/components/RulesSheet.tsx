@@ -1,6 +1,6 @@
 import { FadingScrollView, useAutoPaperTheme } from '@rific/auto-paper'
 import { Button } from '@rific/feedback-press'
-import { DialogHeader, overlayActionStyles, OverlayBackdrop, OverlayCard, useCompactDialog } from '@tastic/hud/chrome'
+import { DialogHeader, overlayActionStyles, OverlayBackdrop, OverlayCard } from '@tastic/hud/chrome'
 import { type GameRulesProps, useAtComputer } from '@tastic/shell'
 import { type ComponentType, JSX, useEffect, useRef } from 'react'
 import { BackHandler, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
@@ -33,7 +33,6 @@ const Rules = ({ lines, color }: { lines: string[]; color: string }): JSX.Elemen
 // click at a computer, where typing works too (constants/gameRules.ts).
 export const RulesSheet = ({ game, visible, onDismiss }: GameRulesProps & { game: GameId }): JSX.Element | null => {
   const { colors } = useAutoPaperTheme()
-  const { compact, onLayout } = useCompactDialog()
   const atComputer = useAtComputer()
   const { height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
@@ -58,12 +57,12 @@ export const RulesSheet = ({ game, visible, onDismiss }: GameRulesProps & { game
   const { title, rules, passAndPlay } = gameRulesFor(game, { atComputer })
   return (
     <Portal>
-      <OverlayBackdrop style={styles.overlay} onLayout={onLayout}>
+      <OverlayBackdrop style={styles.overlay}>
         <Pressable accessibilityLabel='Close rules' accessibilityRole='button' onPress={onDismiss} style={StyleSheet.absoluteFill} />
         <OverlayCard accessibilityViewIsModal style={[styles.card, { maxHeight }]}>
           {/* No scroll bar: on the web it sat over the ends of the lines, and the fade says there's more. */}
           <FadingScrollView testID='rules-scroll' style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-            <DialogHeader icon='information-outline' title={title} compact={compact} />
+            <DialogHeader icon='information-outline' title={title} />
             <Rules lines={rules} color={colors.onSurfaceVariant} />
             <Text accessibilityRole='header' style={[styles.heading, labelType, { color: colors.onSurface }]}>
               Pass & Play

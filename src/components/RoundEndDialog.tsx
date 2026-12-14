@@ -1,9 +1,9 @@
 import { Button } from '@rific/feedback-press'
-import { overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors } from '@tastic/hud/chrome'
+import { DialogHeader, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors } from '@tastic/hud/chrome'
 import type { Profile } from '@tastic/profile'
 import { JSX, useEffect } from 'react'
 import { AccessibilityInfo, BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
-import { Icon, Portal, ProgressBar, Text, useTheme } from 'react-native-paper'
+import { Portal, ProgressBar, Text, useTheme } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { fitSketchWordFontSize, SketchWord, sketchWordWidth } from '@/components/SketchWord'
@@ -69,9 +69,11 @@ const CARD_MAX_WIDTH = 360
 const CARD_PADDING = 24
 const CARD_GAP = 16
 const BUTTON_HEIGHT = 40
-// The card's height outside the scrolling body: padding, the 64pt icon, the title (one headlineLarge
-// line, 40), the button row (40) and the three gaps between those four and the body.
-const CARD_CHROME_HEIGHT = CARD_PADDING * 2 + 64 + 40 + BUTTON_HEIGHT + CARD_GAP * 3
+// hud's DialogHeader: its 32pt icon beside a headlineSmall title (one line, 32).
+const HEADER_HEIGHT = 32
+// The card's height outside the scrolling body: padding, the header, the button row (40) and the two
+// gaps between those and the body.
+const CARD_CHROME_HEIGHT = CARD_PADDING * 2 + HEADER_HEIGHT + BUTTON_HEIGHT + CARD_GAP * 2
 // Pass & Play's two buttons share the row while both fit at hud's 128 floor with its 12 gap
 // (overlayActionStyles), and stack, a second row, on a card narrower than that.
 const ACTION_BUTTON_MIN_WIDTH = 128
@@ -141,8 +143,9 @@ export const fitAnswerFontSize = (wordLengths: number[], width: number, heightBu
 }
 
 // The round's last word: the fleet's result card (@tastic/hud's OverlayBackdrop and OverlayCard, the
-// card the confirms and Solitaire's win and loss banners use). A win shows a trophy and "You Won!" in
-// the primary color, a loss a muted skull and "You Lost!". Under the title the answer writes itself
+// card the confirms and Solitaire's win and loss banners use), headed by hud's DialogHeader like every
+// fleet dialog (the icon beside the title since hud 0.44, Jay's call for the result cards too). A win
+// shows a trophy and "You Won!" in the primary color, a loss a muted skull and "You Lost!". Under the title the answer writes itself
 // left to right in the board's own sketch letters; on a loss, the letters the player never found draw
 // in the theme's error red. Pack progress (wins only) follows, then Next. New achievements aren't on
 // the card (Jay, 2026-10-20: toasts are enough, as in Solitaire): the game screen toasts them the moment
@@ -227,10 +230,7 @@ const RoundEndCard = ({ visible, outcome, phrase, guessedLetters, categoryProgre
     <Portal>
       <OverlayBackdrop style={[styles.overlay, { paddingBottom: insets.bottom + SCREEN_GUTTER, paddingTop: insets.top + SCREEN_GUTTER }]}>
         <OverlayCard accessibilityViewIsModal style={[styles.card, { maxHeight: cardMaxHeight }]}>
-          <Icon source={won ? 'trophy' : 'skull-outline'} size={64} color={won ? theme.colors.primary : fgMuted} />
-          <Text variant='headlineLarge' style={[styles.title, { color: won ? theme.colors.primary : fg }, titleType]}>
-            {won ? 'You Won!' : 'You Lost!'}
-          </Text>
+          <DialogHeader icon={won ? 'trophy' : 'skull-outline'} title={won ? 'You Won!' : 'You Lost!'} color={won ? theme.colors.primary : fg} iconColor={won ? undefined : fgMuted} />
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} alwaysBounceVertical={false}>
             {resultLine ? (
               <PlayerLine profile={passAndPlay?.playerProfile} size={RESULT_LINE_CHIP_SIZE}>
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
   // The standings' heading.
   blockHeading: { alignSelf: 'center', fontWeight: '700' },
   // Takes only the height its content needs, and gives it up (then scrolls) when the card meets
-  // its maxHeight, so the icon, title and Next row keep theirs.
+  // its maxHeight, so the header and Next row keep theirs.
   body: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 1 },
   bodyContent: { alignItems: 'center', gap: CARD_GAP },
   // ConfirmDialog's own card/overlay additions: the card claims its full maxWidth, and the overlay
@@ -323,8 +323,7 @@ const styles = StyleSheet.create({
   progressLabel: { textAlign: 'center' },
   resultLine: { textAlign: 'center' },
   // The heading over the full-width list, 6 between them.
-  standings: { alignSelf: 'stretch', gap: 6 },
-  title: { fontWeight: 'bold', textAlign: 'center' }
+  standings: { alignSelf: 'stretch', gap: 6 }
 })
 
 // The card in a shade of the player's color that reads on it (ReadableAccent).

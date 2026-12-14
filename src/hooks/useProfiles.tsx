@@ -4,7 +4,9 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useDispatch, useSelector, useStore } from 'react-redux'
 
 import { activePlayerActions } from '@/redux/activePlayerSlice'
+import { roundActions } from '@/redux/roundSlice'
 import type { AppDispatch, RootState } from '@/redux/store'
+import { getFocusedSeat } from '@/utils/pnpSession'
 
 import { usePlayerData } from './usePlayerData'
 
@@ -39,15 +41,35 @@ export const useProfilesActions = (): ProfilesActions => {
 // The shell's seat 1 is whoever is playing here. Its Settings' Profile row (Home's and the setup pages')
 // names seat 1's profile and opens their Edit Profile, or Profiles while a guest plays; AlphaTastic keeps
 // who's playing in its own activePlayer slice (a profile or one of several guests), so the profile is
-// mirrored into the shell's selection, and any guest is its Guest (null). Nothing else of the shell's
-// reads it here: Home's seat colors come back through the pack's seatTheme, which keeps what's on screen.
+// mirrored into the shell's selection, and any guest is its Guest (null). Home's seat colors come back
+// through the pack's seatTheme, which keeps what's on screen.
+//
+// It runs the other way once: a profile made from Settings' Profiles row, or from a seat's Manage, is
+// picked for the shell's seat 1 (its EditProfileRoute, since 0.19), and here becomes the one playing, in
+// the table's shown seat (Jay, 2026-12-13: "become the one playing, and sit in the seat shown"; mirroring
+// one way had put whoever played before straight back). A seat that has played this session is taken
+// over without the switch confirm a seat's own picker asks: the player made the profile to sit there.
 export const ShellSeatOne = (): null => {
+  const dispatch = useDispatch<AppDispatch>()
+  const store = useStore<RootState>()
+  const { selectPlayer } = useProfilesActions()
   const { lastSelected, selectProfile: selectShellProfile } = useShellProfiles()
   const profileId = useSelector((state: RootState) => state.activePlayer.profileId)
-  const seatOne = lastSelected[1]
+  const seatOne = lastSelected[1] ?? null
+  const shellSeatRef = useRef(seatOne)
   useEffect(() => {
-    if (seatOne !== profileId) selectShellProfile(1, profileId)
-  }, [profileId, seatOne, selectShellProfile])
+    const shellMoved = seatOne !== shellSeatRef.current
+    shellSeatRef.current = seatOne
+    if (seatOne === profileId) return
+    const picked = shellMoved ? selectProfile(store.getState(), seatOne) : null
+    if (picked) {
+      const seat = getFocusedSeat(store.getState().round.pnp.session)
+      dispatch(roundActions.setPnpSeatProfile({ id: seat.id, profile: { id: picked.id, name: picked.name } }))
+      selectPlayer(picked.id)
+      return
+    }
+    selectShellProfile(1, profileId)
+  }, [profileId, seatOne, store, dispatch, selectPlayer, selectShellProfile])
   return null
 }
 

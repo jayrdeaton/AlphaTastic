@@ -410,8 +410,8 @@ describe('guest seats', () => {
 
     expect(session().turnId).toBe('p2')
     expect(store.getState().activePlayer).toEqual({ profileId: null, seatId: 'p2' })
-    // The second seat given its own as its turn came, across the wheel from seat 1's (see guestSeats.ts).
-    expect(colorOf('p2')).toBe(defaultColors.find((color) => color.label === 'Cyan')!.value)
+    // The second seat given its own as its turn came, the swatch most unlike seat 1's (see guestSeats.ts).
+    expect(colorOf('p2')).toBe(defaultColors.find((color) => color.label === 'Sky')!.value)
     expect(store.getState().theme.color).toBe(colorOf('p2'))
     const [config, packKeys] = mockResolvePuzzle.mock.calls[1]
     expect(packKeys).toEqual(['pack-b'])

@@ -1,5 +1,6 @@
-import { defaultColors, resolveSeedColor } from '@rific/auto-paper'
+import { defaultColors, getOklch, resolveSeedColor } from '@rific/auto-paper'
 import type { Profile } from '@tastic/profile'
+import { colorDistance } from '@tastic/shell'
 
 import { DEFAULT_HARMONY, type PlayerThemeEntry, type PlayerThemeState, resolvePlayerTheme } from '@/redux/playerThemeSlice'
 import type { RoundState } from '@/redux/roundSlice'
@@ -9,9 +10,12 @@ import { seatPlayer } from './pnpSession'
 
 // Each Pass & Play guest seat is a player of its own (utils/players.ts' guestSeatKey), and a table of
 // guests should be told apart at a glance (Jay, 2026-10-18): so a guest seat starts on a color of its
-// own, the auto-paper swatch whose hue is farthest from every color the table is showing (a seated
+// own, the auto-paper swatch that looks farthest from every color the table is showing (a seated
 // profile's colors, as resolvePlayerTheme has them, or another guest seat's), in the default harmony.
-// Taking the next swatch in order put Coral beside Red, which read as the same color on a chip. Its art, difficulty and packs start at the defaults (no playerSettings entry: the default
+// Taking the next swatch in order put Coral beside Red, which read as the same color on a chip. "Looks
+// farthest" is the shell's measure (colorDistance, OKLab, as its table's later seats are picked; Jay,
+// 2026-12-13): spacing by hue alone gave a table of guests two greens, Lime at seat 3 and Emerald at 6,
+// since hue ignores how light and how vivid a color is. Its art, difficulty and packs start at the defaults (no playerSettings entry: the default
 // art, Any and every pack). A guest seat is given its colors the first time it's shown (the Pass & Play
 // page, see LoadoutScreen) or made the active player (useProfiles' selectPlayer), whichever comes
 // first, so a new seat and one in a table stored before guest seats had colors are treated alike.
@@ -25,41 +29,23 @@ type ColorState = { round: Pick<RoundState, 'pnp'>; profiles: readonly Profile[]
 
 const colorKey = (color: string): string => color.toLowerCase()
 
-// A swatch this washed out (brown, grey, blue grey) has no hue worth spacing from: it's only a guest's
-// color once every vivid one is taken.
-const MIN_CHROMA = 0.25
+// A swatch this gray (Brown, Taupe, Blue Grey) is only a guest's color once every colorful one is taken,
+// as the shell's seats leave them out (its furthestSwatch).
+const MIN_CHROMA = 0.08
 
-// A color's hue (0 to 360) and chroma (0 to 1), from its hex.
-const hueOf = (hex: string): { hue: number; chroma: number } => {
-  const value = Number.parseInt(hex.replace('#', '').slice(0, 6), 16)
-  const [r, g, b] = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) => channel / 255)
-  const max = Math.max(r, g, b)
-  const chroma = max - Math.min(r, g, b)
-  if (chroma === 0) return { hue: 0, chroma: 0 }
-  const sector = max === r ? ((g - b) / chroma + 6) % 6 : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4
-  return { hue: sector * 60, chroma }
-}
-
-const hueDistance = (a: number, b: number): number => {
-  const apart = Math.abs(a - b) % 360
-  return Math.min(apart, 360 - apart)
-}
-
-// The free swatch farthest in hue from every vivid color shown (ties to the earlier swatch), so the
-// first guest is the first swatch (Hangman's own red) and each after it lands across the wheel from
-// the rest. Washed-out swatches only when every vivid one is taken.
+// The free swatch that looks farthest from every color shown (ties to the earlier swatch), so the first
+// guest is the first swatch (Hangman's own red) and each after it is as unlike the rest as a swatch can be.
 const pickSpacedSwatch = (shown: ReadonlySet<string>): string => {
-  const shownHues = [...shown].map(hueOf).filter((color) => color.chroma >= MIN_CHROMA)
+  const clearance = (color: string): number => Math.min(Infinity, ...[...shown].map((other) => colorDistance(color, other)))
   let best: string | null = null
-  let bestDistance = -1
+  let bestClearance = -1
   for (const swatch of defaultColors) {
     if (shown.has(colorKey(swatch.value))) continue
-    const { hue, chroma } = hueOf(swatch.value)
-    if (chroma < MIN_CHROMA) continue
-    const distance = shownHues.length === 0 ? 360 : Math.min(...shownHues.map((color) => hueDistance(color.hue, hue)))
-    if (distance > bestDistance) {
+    if ((getOklch(swatch.value)?.c ?? 0) < MIN_CHROMA) continue
+    const apart = clearance(swatch.value)
+    if (apart > bestClearance) {
       best = swatch.value
-      bestDistance = distance
+      bestClearance = apart
     }
   }
   return best ?? defaultColors.find((swatch) => !shown.has(colorKey(swatch.value)))?.value ?? defaultColors[0].value

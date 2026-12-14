@@ -26,7 +26,7 @@ export type PillPickerProps<T extends string> = {
 
 // One of the app's picker pills: @tastic/profile's OptionPicker (the fleet's CPU difficulty control in
 // hud's PlayerSetupPanel), the same pill and popover as the players' pickers. The pill is raised off the
-// board like PlayerPicker's and filled with the picked option's muted container color, the fleet's black
+// board like a seat's button and filled with the picked option's muted container color, the fleet's black
 // or white label and chevron reading on it; its chip, the menu's border and the picked row take the
 // option's vibrant color, and every other row's icon its own option's (@tastic/profile 0.16.1+). The
 // loadout's Difficulty, and a pack's page's filters (Jay, 2026-10-19: one dropdown look for the app).
@@ -70,6 +70,6 @@ export const PuzzleSettingPicker = memo(({ id, host, setting, value, onChange }:
 PuzzleSettingPicker.displayName = 'PuzzleSettingPicker'
 
 const styles = StyleSheet.create({
-  // Rounded at both ends, like PlayerPicker's, and raised off the board the same way.
+  // Rounded at both ends, like a seat's button, and raised off the board the same way.
   pill: { borderRadius: 999, boxShadow: WELL_SHADOW }
 })

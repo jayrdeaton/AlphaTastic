@@ -1,5 +1,5 @@
 import { Button } from '@rific/feedback-press'
-import { ConfirmDialog, DialogHeader, overlayActionStyles, OverlayBackdrop, OverlayCard, useCompactDialog, useOverlayCardColors } from '@tastic/hud/chrome'
+import { ConfirmDialog, DialogHeader, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors } from '@tastic/hud/chrome'
 import { type Profile, ProfileChip } from '@tastic/profile'
 import { JSX, useEffect } from 'react'
 import { BackHandler, StyleSheet, View } from 'react-native'
@@ -22,22 +22,22 @@ export type PnpHandoffDialogProps = {
   onReady: () => void
 }
 
-// The size of hud's DialogHeader icon, full and compact, which the guesser's chip stands in for.
-const HEADER_CHIP_SIZE = 64
-const COMPACT_HEADER_CHIP_SIZE = 32
+// The size of hud's DialogHeader icon, which the guesser's chip stands in for.
+const HEADER_CHIP_SIZE = 32
 
 export const HANDOFF_ICON = 'account-arrow-right'
 
-// A hand-off card's header: the player's chip over (or, compact, beside) their name when they sit as a
-// profile, else hud's DialogHeader with the hand-off glyph, as ConfirmDialog draws it. Also the puzzle
-// games' turn card's (PuzzleTurnCard).
-export const HandoffHeader = ({ title, profile, compact }: { title: string; profile: Profile | null | undefined; compact: boolean }): JSX.Element => {
+// A hand-off card's header: the player's chip beside their name when they sit as a profile, else hud's
+// DialogHeader with the hand-off glyph, as ConfirmDialog draws it. Also the puzzle games' turn card's
+// (PuzzleTurnCard). DialogHeader has one form since hud 0.44, the icon beside the title, so the chip
+// takes the icon's place and size.
+export const HandoffHeader = ({ title, profile }: { title: string; profile: Profile | null | undefined }): JSX.Element => {
   const theme = useTheme()
-  if (!profile) return <DialogHeader icon={HANDOFF_ICON} title={title} color={theme.colors.primary} compact={compact} />
+  if (!profile) return <DialogHeader icon={HANDOFF_ICON} title={title} color={theme.colors.primary} />
   return (
-    <View style={compact ? styles.headerCompact : styles.header}>
-      <ProfileChip profile={profile} size={compact ? COMPACT_HEADER_CHIP_SIZE : HEADER_CHIP_SIZE} />
-      <Text accessibilityRole='header' variant={compact ? 'headlineSmall' : 'headlineLarge'} style={[styles.title, compact && styles.titleCompact, { color: theme.colors.primary }, titleType]}>
+    <View style={styles.header}>
+      <ProfileChip profile={profile} size={HEADER_CHIP_SIZE} />
+      <Text accessibilityRole='header' variant='headlineSmall' style={[styles.title, { color: theme.colors.primary }, titleType]}>
         {title}
       </Text>
     </View>
@@ -47,13 +47,12 @@ export const HandoffHeader = ({ title, profile, compact }: { title: string; prof
 type ProfileHandoffCardProps = { visible: boolean; title: string; message: string; profile: Profile; onReady: () => void }
 
 // ConfirmDialog's card with one Ready, headed by the guesser's chip instead of an icon: the same
-// backdrop, card and header layout (hud's DialogHeader, compact in a short space), and the same answer
+// backdrop, card and header layout (hud's DialogHeader), and the same answer
 // to Android back while it's up: none (Ready is the only way on), the press consumed so nothing behind
 // the card takes it.
 const ProfileHandoffCard = ({ visible, title, message, profile, onReady }: ProfileHandoffCardProps): JSX.Element | null => {
   const theme = useTheme()
   const { fg } = useOverlayCardColors()
-  const { compact, onLayout } = useCompactDialog()
 
   useEffect(() => {
     if (!visible) return
@@ -65,9 +64,9 @@ const ProfileHandoffCard = ({ visible, title, message, profile, onReady }: Profi
 
   return (
     <Portal>
-      <OverlayBackdrop style={styles.overlay} onLayout={onLayout}>
+      <OverlayBackdrop style={styles.overlay}>
         <OverlayCard style={styles.card}>
-          <HandoffHeader title={title} profile={profile} compact={compact} />
+          <HandoffHeader title={title} profile={profile} />
           <Text variant='bodyLarge' style={[styles.body, { color: fg }]}>
             {message}
           </Text>
@@ -101,10 +100,8 @@ const styles = StyleSheet.create({
   // ConfirmDialog's own additions to the shared card and backdrop: the card claims its full width, kept
   // 24 off the screen edges.
   card: { width: '100%' },
-  // DialogHeader's two layouts: the chip over the title, or beside it in a short space.
-  header: { alignItems: 'center', alignSelf: 'stretch', gap: 16 },
-  headerCompact: { alignItems: 'center', alignSelf: 'stretch', flexDirection: 'row', gap: 12, justifyContent: 'center' },
+  // DialogHeader's layout: the chip beside the title.
+  header: { alignItems: 'center', alignSelf: 'stretch', flexDirection: 'row', gap: 12, justifyContent: 'center' },
   overlay: { paddingHorizontal: 24 },
-  title: { fontWeight: 'bold', textAlign: 'center' },
-  titleCompact: { flexShrink: 1 }
+  title: { flexShrink: 1, fontWeight: 'bold', textAlign: 'center' }
 })

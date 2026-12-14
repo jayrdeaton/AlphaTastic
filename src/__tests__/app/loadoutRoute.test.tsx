@@ -1,75 +1,53 @@
-import { render } from '@testing-library/react-native'
-import { useLocalSearchParams } from 'expo-router'
-import { Provider as ReduxProvider } from 'react-redux'
+import { fireEvent, render } from '@testing-library/react-native'
+import { View } from 'react-native'
 
-import GameLoadoutRoute from '@/app/loadout/[game]'
 import { HANGMAN_GAME_ID, PUZZLE_GAME_IDS } from '@/constants/games'
+import { activePlayerActions } from '@/redux/activePlayerSlice'
+import { roundActions } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
+import { loadoutFor, playersButton } from '@/testUtils/loadout'
+import { Providers } from '@/testUtils/Providers'
+import { PUZZLE_GAME_SETUP } from '@/utils/puzzleOptions'
 
-let mockHangman = false
-let mockPuzzleGame: string | null = null
-let mockShowHowToPlay: (() => void) | undefined
-const mockOpenFor = jest.fn()
-jest.mock('@tastic/shell', () => ({ ...jest.requireActual('@tastic/shell'), useGameGuide: () => ({ openFor: mockOpenFor }) }))
-jest.mock('@/components/PuzzleLoadoutScreen', () => ({
-  PuzzleLoadoutScreen: ({ game, onShowHowToPlay }: { game: string; onShowHowToPlay: () => void }) => {
-    mockPuzzleGame = game
-    mockShowHowToPlay = onShowHowToPlay
-    return null
-  }
-}))
-jest.mock('@/components/LoadoutScreen', () => ({
-  LoadoutScreen: ({ onShowHowToPlay }: { onShowHowToPlay: () => void }) => {
-    mockHangman = true
-    mockShowHowToPlay = onShowHowToPlay
-    return null
-  }
-}))
+const renderRoute = (game: string) => render(<Providers>{loadoutFor(game)}</Providers>)
 
-const renderRoute = (game: string) => {
-  jest.mocked(useLocalSearchParams).mockReturnValue({ game })
-  return render(
-    <ReduxProvider store={store}>
-      <GameLoadoutRoute />
-    </ReduxProvider>
-  )
-}
+// Each game's first How to Play card, which its setup page's Settings replays.
+const FIRST_CARD: Record<string, string> = { hangman: 'Guess the Word', wordsearch: 'Find the Words', jumble: 'Spell the Answer', cryptogram: 'Crack the Code' }
 
+// Every game's setup page is the shell's table (Jay, 2026-12-10), the game's own options under the seats.
 describe('the setup route', () => {
+  let measureInWindow: jest.SpyInstance
   beforeEach(() => {
-    mockHangman = false
-    mockPuzzleGame = null
-    mockShowHowToPlay = undefined
-    mockOpenFor.mockClear()
+    jest.clearAllMocks()
+    store.dispatch(activePlayerActions.setActivePlayer(null))
+    store.dispatch(roundActions.reset())
+    measureInWindow = jest.spyOn(View.prototype as unknown as { measureInWindow: (callback: (x: number, y: number, width: number, height: number) => void) => void }, 'measureInWindow').mockImplementation((callback) => callback(120, 8, 140, 28))
+  })
+  afterEach(() => measureInWindow.mockRestore())
+
+  it.each<[string, string]>([[HANGMAN_GAME_ID, 'Hangman'], ...PUZZLE_GAME_IDS.map((game): [string, string] => [game, PUZZLE_GAME_SETUP[game].title])])("gives %s the table, named for the game, with the game's own options", async (game, title) => {
+    const screen = await renderRoute(game)
+
+    expect(screen.getByRole('header', { name: title })).toBeTruthy()
+    expect(playersButton(screen)).toBeTruthy()
+    expect(screen.queryByLabelText('Add player')).toBeNull()
+    expect(screen.getByTestId('loadout-options')).toBeTruthy()
+    expect(screen.getByLabelText('READY?')).toBeTruthy()
   })
 
-  // One page for any number of players (Jay, 2026-11-19): no mode to read or remember.
-  it("opens Hangman's own setup page", async () => {
-    await renderRoute(HANGMAN_GAME_ID)
+  it.each([HANGMAN_GAME_ID, ...PUZZLE_GAME_IDS])("replays %s's own How to Play cards from Settings", async (game) => {
+    const screen = await renderRoute(game)
 
-    expect(mockHangman).toBe(true)
-    expect(mockPuzzleGame).toBeNull()
-  })
+    await fireEvent.press(screen.getByLabelText('Settings'))
+    await fireEvent.press(screen.getByText('How to Play'))
 
-  it.each(PUZZLE_GAME_IDS)('gives %s its own setup screen', async (game) => {
-    await renderRoute(game)
-
-    expect(mockPuzzleGame).toBe(game)
-    expect(mockHangman).toBe(false)
-  })
-
-  it.each([HANGMAN_GAME_ID, ...PUZZLE_GAME_IDS])('hands %s its own How to Play cards, for its Settings', async (game) => {
-    await renderRoute(game)
-    mockShowHowToPlay?.()
-
-    expect(mockOpenFor.mock.calls).toEqual([[game]])
+    expect(await screen.findByText(FIRST_CARD[game])).toBeTruthy()
   })
 
   it('sends an unknown game Home', async () => {
     const screen = await renderRoute('chess')
 
-    expect(mockHangman).toBe(false)
-    expect(mockPuzzleGame).toBeNull()
     expect(screen.getByTestId('redirect')).toHaveTextContent('/')
+    expect(screen.queryByLabelText('READY?')).toBeNull()
   })
 })

@@ -104,8 +104,9 @@ describe("SettingsSections, in the shell's Settings sheet", () => {
     expect(getByText(`VERSION ${release.otaVersion}`)).toBeTruthy()
   })
 
-  // Hangman is portrait-locked by the OS, has no edge-swipe controls and no how-to-play guide yet,
-  // so none of those rows apply.
+  // Hangman is portrait-locked by the OS and has no edge-swipe controls. How to Play is there only where a game's
+  // cards can be replayed (a setup page's or a board's Settings, playRoute.test.tsx and loadoutRoute.test.tsx), not
+  // on this dialog alone.
   it('leaves out Lock Orientation, Edge Guard and How to Play', async () => {
     const { queryByText } = await render(<SettingsDialog visible onDismiss={jest.fn()} />)
 

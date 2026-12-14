@@ -6,6 +6,7 @@ import { Portal } from 'react-native-paper'
 import { CryptogramScreen } from '@/components/CryptogramScreen'
 import { JumbleScreen } from '@/components/JumbleScreen'
 import { PuzzleGameArt } from '@/components/PuzzleArt'
+import { usePuzzleLoadout } from '@/components/PuzzleLoadout'
 import { PuzzlePnpRound, type PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { puzzleStatsSections } from '@/components/PuzzleStats'
 import { gameRules } from '@/components/RulesSheet'
@@ -15,7 +16,6 @@ import { useActiveGame } from '@/hooks/useActiveGame'
 import { parsePlayMode } from '@/utils/navigation'
 
 import { gameGuide } from './gameGuide'
-import { OWN_LOADOUT } from './ownLoadout'
 
 const puzzleGame = (id: PuzzleGameId, title: string, blurb: string, Screen: ComponentType<{ turn?: PuzzleTurnProps }>): GameDefinition => {
   // Its own Portal host keeps the fireworks, the solved card and the turn card with this screen. Two or
@@ -34,8 +34,10 @@ const puzzleGame = (id: PuzzleGameId, title: string, blurb: string, Screen: Comp
     return <Portal.Host>{mode === 'pnp' ? <PuzzlePnpRound game={id} Screen={Screen} /> : <Screen />}</Portal.Host>
   }
   const Preview = ({ width, height }: GamePreviewProps): JSX.Element => <PuzzleGameArt game={id} width={width} height={height} />
+  // Its part of the shell's table, one to eight at it (Jay, 2026-12-10).
+  const useLoadout = () => usePuzzleLoadout(id)
   // Resumable since its puzzles are saved (Jay, 2026-12-03): a launch comes back to the board it left.
-  return { id, title, blurb, Preview, reducers: {}, useLoadout: OWN_LOADOUT, PlayScreen, resumable: true, keepStatusBar: true, StatsSections: puzzleStatsSections(id), Rules: gameRules(id), guide: gameGuide(id) }
+  return { id, title, blurb, Preview, reducers: {}, maxPlayers: 8, passAndPlay: true, useLoadout, PlayScreen, resumable: true, keepStatusBar: true, StatsSections: puzzleStatsSections(id), Rules: gameRules(id), guide: gameGuide(id) }
 }
 
 export const wordSearch = puzzleGame(WORD_SEARCH_GAME_ID, 'Word Search', 'Find every word hidden in a grid themed by your puzzle packs.', WordSearchScreen)

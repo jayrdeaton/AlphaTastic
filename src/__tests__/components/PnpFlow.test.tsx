@@ -9,7 +9,6 @@ import { Provider as ReduxProvider } from 'react-redux'
 
 import { WIN_DIALOG_DELAY_MS } from '@/components/Game'
 import { GameScreen } from '@/components/GameScreen'
-import { LoadoutScreen } from '@/components/LoadoutScreen'
 import { useAutoSaveCustom } from '@/hooks/useAutoSaveCustom'
 import { DEFAULT_MODE } from '@/modes/registry'
 import { achievementsActions } from '@/redux/achievementsSlice'
@@ -18,6 +17,7 @@ import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import playerThemeReducer, { playerThemeActions } from '@/redux/playerThemeSlice'
 import roundReducer, { initialRoundState, type PnpPhase, roundActions, type SavedPuzzle, selectSoloRound } from '@/redux/roundSlice'
 import { store } from '@/redux/store'
+import { loadoutFor } from '@/testUtils/loadout'
 import { Providers } from '@/testUtils/Providers'
 import { seatTwoWriting } from '@/testUtils/table'
 import { sentToasts, ToastLog } from '@/testUtils/toastLog'
@@ -552,13 +552,9 @@ describe('GameScreen - pass and play', () => {
       // dismissTo pops the game screen off the stack, so it unmounts here too.
       await game.unmount()
 
-      const loadout = await render(
-        <Providers>
-          <LoadoutScreen />
-        </Providers>
-      )
+      const loadout = await render(<Providers>{loadoutFor()}</Providers>)
       const saved = pnpRound()
-      await fireEvent.press(loadout.getByRole('button', { name: 'Ready' }))
+      await fireEvent.press(loadout.getByLabelText('READY?'))
 
       expect(router.push).toHaveBeenCalledWith(PNP_GAME)
       expect(pnpRound()).toEqual(saved)
@@ -885,7 +881,7 @@ describe('GameScreen - pass and play', () => {
         expect(colorOf('p2')).toBeUndefined()
         await writeWord(utils, 'CAT')
         // Spread across the wheel from seat 1's Red (see guestSeats.ts).
-        expect(colorOf('p2')).toBe(defaultColors.find((color) => color.label === 'Cyan')!.value)
+        expect(colorOf('p2')).toBe(defaultColors.find((color) => color.label === 'Sky')!.value)
         expect(store.getState().theme.color).toBe(colorOf('p2'))
       })
     })
@@ -1063,19 +1059,13 @@ describe('GameScreen - pass and play', () => {
 // Ready on the Pass & Play page while the players write (the default): back to a session under way, or
 // a new one. New session clears one. The rest of the page is PassAndPlayLoadout.test.tsx's.
 describe('LoadoutScreen - pass and play', () => {
-  const renderLoadout = () =>
-    render(
-      <Providers>
-        <LoadoutScreen />
-      </Providers>
-    )
+  const renderLoadout = () => render(<Providers>{loadoutFor()}</Providers>)
   type Loadout = Awaited<ReturnType<typeof renderLoadout>>
-  const ready = (utils: Loadout) => utils.getByRole('button', { name: 'Ready' })
+  const ready = (utils: Loadout) => utils.getByLabelText('READY?')
 
   it('starts a fresh session from Ready with nothing under way, and opens the game', async () => {
     const utils = await renderLoadout()
 
-    expect(ready(utils).props.accessibilityHint).toBe('Starts a new session')
     // Nothing to clear yet.
     expect(utils.queryByLabelText('New session')).toBeNull()
 
@@ -1093,7 +1083,6 @@ describe('LoadoutScreen - pass and play', () => {
     const saved = pnpRound()
     const utils = await renderLoadout()
 
-    expect(ready(utils).props.accessibilityHint).toBe('Continues the session')
     await fireEvent.press(ready(utils))
 
     expect(router.push).toHaveBeenCalledWith(PNP_GAME)
@@ -1135,7 +1124,7 @@ describe('LoadoutScreen - pass and play', () => {
     const AutoSaveProbe = () => <Text testID='auto-save'>{String(useAutoSaveCustom().autoSave)}</Text>
     const { getByLabelText, getByTestId, getByText } = await render(
       <Providers>
-        <LoadoutScreen />
+        {loadoutFor()}
         <AutoSaveProbe />
       </Providers>
     )

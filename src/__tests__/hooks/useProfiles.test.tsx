@@ -234,7 +234,7 @@ describe('PlayerRoster and useProfilesActions', () => {
       expect(store.getState().activePlayer).toEqual({ profileId: null, seatId: 'p2' })
       // Spaced from seat 1's first swatch, which Single Player's guest shows with nothing kept yet.
       expect(store.getState().playerTheme).toEqual({
-        [guestSeatKey('p2')]: { color: defaultColors.find((color) => color.label === 'Cyan')!.value, harmony: DEFAULT_HARMONY }
+        [guestSeatKey('p2')]: { color: defaultColors.find((color) => color.label === 'Sky')!.value, harmony: DEFAULT_HARMONY }
       })
 
       // Single Player's guest takes whatever is on screen, as ever, seat 1's included.

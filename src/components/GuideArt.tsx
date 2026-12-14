@@ -160,7 +160,8 @@ export const GuideWriteIn = (): JSX.Element => (
 )
 
 // Every game's Pass & Play: a table of three guests in the colors the first three seats start on
-// (utils/guestSeats.ts), and Add player.
+// (utils/guestSeats.ts), and the chip of the Players button after them (the shell's: a ring and its glyph in the
+// theme's tertiary), where more people are seated.
 export const GuidePlayers = (): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   return (
@@ -171,8 +172,8 @@ export const GuidePlayers = (): JSX.Element => {
             <Icon source='account' size={26} color='#ffffff' />
           </View>
         ))}
-        <View style={[styles.player, styles.add, { borderColor: colors.outline }]}>
-          <Icon source='account-plus' size={24} color={colors.onSurface} />
+        <View style={[styles.player, styles.playersChip, { borderColor: colors.tertiary }]}>
+          <Icon source='account-multiple' size={24} color={colors.tertiary} />
         </View>
       </View>
     </Art>
@@ -180,7 +181,6 @@ export const GuidePlayers = (): JSX.Element => {
 }
 
 const styles = StyleSheet.create({
-  add: { borderStyle: 'dashed', borderWidth: 2 },
   art: { alignItems: 'center', justifyContent: 'center' },
   blank: { borderBottomWidth: 2.5, height: CELL + 4, width: CELL },
   button: { borderWidth: 1, paddingVertical: 8 },
@@ -193,5 +193,6 @@ const styles = StyleSheet.create({
   pip: { borderRadius: 6, height: 12, width: 12 },
   player: { alignItems: 'center', borderRadius: PLAYER / 2, height: PLAYER, justifyContent: 'center', width: PLAYER },
   players: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  playersChip: { borderWidth: 2 },
   row: { flexDirection: 'row', gap: 6 }
 })
