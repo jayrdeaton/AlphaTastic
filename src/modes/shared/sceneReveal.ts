@@ -22,3 +22,9 @@ export const KEYBOARD_SWEEP_DELAY_MS = SCENE_START_DELAY_MS - SWEEP_BAND_MS * 3
 export const PIPS_SWEEP_DELAY_MS = SCENE_START_DELAY_MS - SWEEP_BAND_MS * 2
 export const WORD_SWEEP_DELAY_MS = SCENE_START_DELAY_MS - SWEEP_BAND_MS
 export const INFO_ROW_SWEEP_DELAY_MS = SCENE_START_DELAY_MS + SWEEP_BAND_MS
+
+// The puzzle boards join the same sweep (Jay, 2026-12-16): their keys and tiles in the keyboard's band,
+// their code or blanks in the word's, Word Search's grid there too, and the header last, as Hangman's.
+// Each piece in a band starts this long after the one before it: quicker than Hangman's blanks
+// (SketchWord's 90), since a puzzle board has more pieces in a row.
+export const PIECE_STAGGER_MS = 45

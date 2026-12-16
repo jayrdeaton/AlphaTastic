@@ -1,8 +1,10 @@
 import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { Portal } from 'react-native-paper'
+import { withDelay } from 'react-native-reanimated'
 
 import { JumbleScreen } from '@/components/JumbleScreen'
 import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
+import { INFO_ROW_SWEEP_DELAY_MS, KEYBOARD_SWEEP_DELAY_MS, PIECE_STAGGER_MS, SCENE_START_DELAY_MS, WORD_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
@@ -46,6 +48,18 @@ const pressTiles = async (screen: Screen, ids: number[]) => {
   for (const id of ids) await fireEvent.press(screen.getByTestId(`jumble-tile-${id}`))
 }
 const nextWord = () => act(async () => jest.advanceTimersByTime(800))
+
+// The mock's own withDelay, watched, so a test can read when each piece of the board's opening sweep
+// is due (sceneReveal.ts).
+jest.mock('react-native-reanimated', () => {
+  const reanimated = jest.requireActual('../../__mocks__/react-native-reanimated')
+  return { ...reanimated, withDelay: jest.fn((_ms: number, value: unknown) => value) }
+})
+const sweepDelays = () =>
+  jest
+    .mocked(withDelay)
+    .mock.calls.map(([ms]) => ms)
+    .filter((ms) => ms > 0)
 
 describe('JumbleScreen', () => {
   beforeEach(() => {
@@ -114,6 +128,23 @@ describe('JumbleScreen', () => {
     expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack')
     expect(screen.getByLabelText('Difficulty: Easy. About CAT')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Hint' })).toBeTruthy()
+  })
+
+  // Hangman's opening sweep, bottom to top (Jay, 2026-12-16): Clear and the tiles left to right, the
+  // answer's blanks, the answer count, then the header. The answers after the first come up as they are.
+  it('comes in with the sweep on its first answer, and shows the next as it is', async () => {
+    jest.mocked(withDelay).mockClear()
+    const screen = await renderScreen()
+
+    expect(sweepDelays()).toEqual(expect.arrayContaining([KEYBOARD_SWEEP_DELAY_MS, KEYBOARD_SWEEP_DELAY_MS + PIECE_STAGGER_MS, WORD_SWEEP_DELAY_MS, WORD_SWEEP_DELAY_MS + PIECE_STAGGER_MS, SCENE_START_DELAY_MS, INFO_ROW_SWEEP_DELAY_MS]))
+
+    jest.useFakeTimers()
+    await pressTiles(screen, [0, 1, 2])
+    jest.mocked(withDelay).mockClear()
+    await nextWord()
+
+    expect(screen.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
+    expect(sweepDelays()).toEqual([])
   })
 
   it('moves tiles into the answer and back to the pool', async () => {

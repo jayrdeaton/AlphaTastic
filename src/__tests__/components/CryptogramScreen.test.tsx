@@ -1,8 +1,11 @@
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { Portal } from 'react-native-paper'
+import { withDelay } from 'react-native-reanimated'
 
 import { CryptogramScreen } from '@/components/CryptogramScreen'
+import { ENTRANCE_COLUMN_STAGGER_MS } from '@/components/Keyboard'
 import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
+import { INFO_ROW_SWEEP_DELAY_MS, KEYBOARD_SWEEP_DELAY_MS, PIECE_STAGGER_MS, WORD_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
@@ -22,6 +25,18 @@ jest.mock('@/effects/registry', () => {
   return { DEFAULT_CELEBRATION: { Component: () => createElement(Text, { testID: 'fireworks' }) } }
 })
 jest.mock('@/utils/cryptogram', () => ({ ...jest.requireActual('@/utils/cryptogram'), drawCryptogram: jest.fn() }))
+
+// The mock's own withDelay, watched, so a test can read when each piece of the board's opening sweep
+// is due (sceneReveal.ts).
+jest.mock('react-native-reanimated', () => {
+  const reanimated = jest.requireActual('../../__mocks__/react-native-reanimated')
+  return { ...reanimated, withDelay: jest.fn((_ms: number, value: unknown) => value) }
+})
+const sweepDelays = () =>
+  jest
+    .mocked(withDelay)
+    .mock.calls.map(([ms]) => ms)
+    .filter((ms) => ms > 0)
 
 // RED FOX in code, with R given.
 const BOARD: CryptogramBoard = { id: 'p1', answer: 'Red Fox', hint: 'An animal', difficultyTier: 'medium', packKey: 'test', packLabel: 'Test Pack', words: ['RED', 'FOX'], cipherWords: ['KLM', 'NPQ'], plainByCipher: { K: 'R', L: 'E', M: 'D', N: 'F', P: 'O', Q: 'X' }, cipherLetters: ['K', 'L', 'M', 'N', 'P', 'Q'], given: ['K'] }
@@ -90,6 +105,21 @@ describe('CryptogramScreen', () => {
     expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack')
     expect(screen.getByLabelText('Difficulty: Medium. An animal')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Hint' })).toBeTruthy()
+  })
+
+  // Hangman's opening sweep, bottom to top (Jay, 2026-12-16): the keys column by column as Hangman's
+  // do, then each word's cells one after another, both words together, then the header.
+  it('comes in with the sweep: the keys by column, then the code, then the header', async () => {
+    jest.mocked(withDelay).mockClear()
+    await renderScreen()
+
+    expect(sweepDelays()).toEqual(expect.arrayContaining([KEYBOARD_SWEEP_DELAY_MS, KEYBOARD_SWEEP_DELAY_MS + ENTRANCE_COLUMN_STAGGER_MS, WORD_SWEEP_DELAY_MS, WORD_SWEEP_DELAY_MS + 2 * PIECE_STAGGER_MS, INFO_ROW_SWEEP_DELAY_MS]))
+    // Three letters a word, so no cell's turn comes later than the third's.
+    expect(
+      sweepDelays()
+        .filter((ms) => ms > WORD_SWEEP_DELAY_MS && ms < INFO_ROW_SWEEP_DELAY_MS && (ms - WORD_SWEEP_DELAY_MS) % PIECE_STAGGER_MS === 0)
+        .every((ms) => ms <= WORD_SWEEP_DELAY_MS + 2 * PIECE_STAGGER_MS)
+    ).toBe(true)
   })
 
   it('writes into the selected code letter and moves to the next open one', async () => {

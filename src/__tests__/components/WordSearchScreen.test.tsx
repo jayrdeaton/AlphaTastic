@@ -1,9 +1,11 @@
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 import { Portal } from 'react-native-paper'
+import { withDelay } from 'react-native-reanimated'
 
 import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
 import { WordSearchScreen } from '@/components/WordSearchScreen'
+import { INFO_ROW_SWEEP_DELAY_MS, KEYBOARD_SWEEP_DELAY_MS, PIPS_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { playerSettingsActions } from '@/redux/playerSettingsSlice'
 import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
@@ -34,13 +36,25 @@ jest.mock('@/effects/registry', () => {
 
 // The drag has its own suite (WordSearchGrid). Here a test reaches the screen's handler directly, with
 // the board the screen drew.
-let mockGrid: { board: WordSearchBoard; cellSize: number; rings?: GridCell[]; disabled: boolean; onSelect: (start: GridCell, end: GridCell) => void }
+let mockGrid: { board: WordSearchBoard; cellSize: number; rings?: GridCell[]; disabled: boolean; entrance?: boolean; onSelect: (start: GridCell, end: GridCell) => void }
 jest.mock('@/components/WordSearchGrid', () => ({
   WordSearchGrid: (props: typeof mockGrid) => {
     mockGrid = props
     return null
   }
 }))
+
+// The mock's own withDelay, watched, so a test can read when each piece of the board's opening sweep
+// is due (sceneReveal.ts).
+jest.mock('react-native-reanimated', () => {
+  const reanimated = jest.requireActual('../../__mocks__/react-native-reanimated')
+  return { ...reanimated, withDelay: jest.fn((_ms: number, value: unknown) => value) }
+})
+const sweepDelays = () =>
+  jest
+    .mocked(withDelay)
+    .mock.calls.map(([ms]) => ms)
+    .filter((ms) => ms > 0)
 
 const renderScreen = (props: { turn?: PuzzleTurnProps } = {}) =>
   render(
@@ -217,6 +231,25 @@ describe('WordSearchScreen', () => {
 
     expect(getByText(new RegExp(`You found all ${mockGrid.board.words.length} with 2 hints in`))).toBeTruthy()
     expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ solved: 1, hints: 2 })
+  })
+
+  // Hangman's opening sweep, bottom to top (Jay, 2026-12-16): the word list from its last row up, the
+  // count, the grid (which wipes its own rows, see WordSearchGrid's tests), then the header; and again
+  // for the next puzzle.
+  it('comes in with the sweep, and again with the next grid', async () => {
+    jest.mocked(withDelay).mockClear()
+    const screen = await renderScreen()
+
+    expect(mockGrid.entrance).toBe(true)
+    expect(sweepDelays()).toEqual(expect.arrayContaining([KEYBOARD_SWEEP_DELAY_MS, PIPS_SWEEP_DELAY_MS, INFO_ROW_SWEEP_DELAY_MS]))
+
+    jest.useFakeTimers()
+    await findAll()
+    await act(async () => jest.advanceTimersByTime(2000))
+    jest.mocked(withDelay).mockClear()
+    await fireEvent.press(screen.getByText('Next Puzzle'))
+
+    expect(sweepDelays()).toEqual(expect.arrayContaining([KEYBOARD_SWEEP_DELAY_MS, PIPS_SWEEP_DELAY_MS, INFO_ROW_SWEEP_DELAY_MS]))
   })
 
   it('starts the next grid with nothing circled', async () => {

@@ -1,9 +1,17 @@
 import { Provider } from '@rific/auto-paper'
 import { fireEvent, render, within } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
+import { withDelay } from 'react-native-reanimated'
 
 import { PuzzleInfoRow } from '@/components/PuzzleInfoRow'
 import { TITLE_FONT } from '@/constants/typography'
+import { INFO_ROW_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
+
+// The mock's own withDelay, watched, so a test can read when the header's wipe is due.
+jest.mock('react-native-reanimated', () => {
+  const reanimated = jest.requireActual('../../__mocks__/react-native-reanimated')
+  return { ...reanimated, withDelay: jest.fn((_ms: number, value: unknown) => value) }
+})
 
 // Handles both hex (what easy/medium/hard all resolve to today, via getColorRoles) and literal
 // `rgba(r, g, b, a)` strings (what MD3's own untouched error/onError resolve to - see
@@ -97,7 +105,8 @@ describe('PuzzleInfoRow theme', () => {
 
   it("shrinks a long pack name to fit the header's room", async () => {
     const screen = await renderRow({ packLabel: 'Countries & Territories' })
-    await fireEvent(screen.getByTestId('puzzle-theme').parent!.parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 199, height: 38 } } })
+    // The row's own box, the room's parent, measures the room the title has.
+    await fireEvent(screen.getByTestId('hint-room', { includeHiddenElements: true }).parent!, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 199, height: 38 } } })
 
     const { fontSize } = StyleSheet.flatten(screen.getByTestId('puzzle-theme').props.style)
     expect(fontSize).toBeLessThan(24)
@@ -140,6 +149,23 @@ describe('PuzzleInfoRow theme', () => {
     // The default queries, as a screen reader, find only the row itself.
     expect(screen.queryByTestId('hint-room')).toBeNull()
     expect(screen.getAllByTestId('puzzle-theme')).toHaveLength(1)
+  })
+
+  // The last of the board's opening sweep, wiped in from the left (Jay, 2026-12-16: "I want that header
+  // we just added to wipe in too"), held on Hangman's board until the board has been measured (started).
+  it("wipes in last in the board's sweep, once the board has started", async () => {
+    jest.mocked(withDelay).mockClear()
+    const screen = await renderRow({ started: false })
+    expect(withDelay).not.toHaveBeenCalledWith(INFO_ROW_SWEEP_DELAY_MS, expect.anything())
+
+    await screen.rerender(
+      <Provider statusBar={false}>
+        <PuzzleInfoRow difficultyTier='medium' packLabel='Theme Superheroes' hint='Comics' started />
+      </Provider>
+    )
+
+    expect(withDelay).toHaveBeenCalledWith(INFO_ROW_SWEEP_DELAY_MS, expect.anything())
+    expect(StyleSheet.flatten(screen.getByTestId('puzzle-header-wipe').props.style).overflow).toBe('hidden')
   })
 
   it('never offers a Hint of its own: that is the lightbulb by the cog', async () => {

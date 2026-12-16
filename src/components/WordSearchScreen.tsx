@@ -10,6 +10,7 @@ import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { usePuzzleSlot } from '@/hooks/usePuzzleSlot'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
+import { KEYBOARD_SWEEP_DELAY_MS, PIECE_STAGGER_MS, PIPS_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
 import { createPlayClock } from '@/utils/playClock'
 import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
 import { turnDurationMs } from '@/utils/puzzleOptions'
@@ -17,6 +18,7 @@ import { drawWordSearch, findSelectedWord, type FoundWord, type GridCell, pickLe
 
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
 import { formatClock, formatElapsed, PUZZLE_CLOCK_HEIGHT, PUZZLE_TOP_HEIGHT, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable } from './PuzzleScreenParts'
+import { WipeIn } from './WipeIn'
 import { WordSearchGrid } from './WordSearchGrid'
 
 // The grid on the board, and the settings it was drawn with (saved with it).
@@ -149,25 +151,33 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const height = measured?.height ?? window.height - insets.top - insets.bottom - PUZZLE_TOP_HEIGHT
   const listHeight = Math.ceil(words.length / WORD_COLUMNS) * WORD_ROW_HEIGHT + PROGRESS_HEIGHT + (turn ? PUZZLE_CLOCK_HEIGHT : 0)
   const cellSize = Math.max(16, Math.floor(Math.min(width - GUTTER * 2, height - listHeight) / size))
+  // The board's opening sweep (sceneReveal.ts), bottom to top: the list from its last row up, each row's
+  // words left to right, then the count, then the grid row by row from the bottom, the header last.
+  const listRows = Math.ceil(words.length / WORD_COLUMNS)
+  const listDelay = (index: number) => KEYBOARD_SWEEP_DELAY_MS + (listRows - 1 - Math.floor(index / WORD_COLUMNS) + (index % WORD_COLUMNS)) * PIECE_STAGGER_MS
 
   return (
-    <PuzzleBoardFrame packLabel={board.packLabel} onHint={turn ? undefined : handleReveal} hintDisabled={solved || !canReveal} hintAccessibilityHint={"Circles a letter of a word you haven't found"}>
+    <PuzzleBoardFrame boardId={game.id} packLabel={board.packLabel} onHint={turn ? undefined : handleReveal} hintDisabled={solved || !canReveal} hintAccessibilityHint={"Circles a letter of a word you haven't found"}>
       <View style={[styles.body, { paddingBottom: insets.bottom }]}>
         <View style={styles.fill} onLayout={handleLayout}>
           <View style={styles.centered}>
             {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!solved} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
-            <WordSearchGrid board={board} cellSize={cellSize} found={found} rings={ringCells} disabled={solved} onSelect={handleSelect} />
-            <Text testID='word-search-progress' variant='labelLarge' style={[styles.progress, { color: theme.colors.onSurfaceVariant }]}>
-              {found.length} of {words.length} found
-            </Text>
-            <View style={[styles.words, { width: cellSize * size }]}>
-              {words.map((word) => {
+            <WordSearchGrid key={game.id} board={board} cellSize={cellSize} found={found} rings={ringCells} disabled={solved} onSelect={handleSelect} entrance />
+            <WipeIn key={`progress:${game.id}`} delayMs={PIPS_SWEEP_DELAY_MS}>
+              <Text testID='word-search-progress' variant='labelLarge' style={[styles.progress, { color: theme.colors.onSurfaceVariant }]}>
+                {found.length} of {words.length} found
+              </Text>
+            </WipeIn>
+            <View key={`words:${game.id}`} style={[styles.words, { width: cellSize * size }]}>
+              {words.map((word, index) => {
                 const isFound = foundIds.has(word.id)
                 return (
                   <View key={word.id} style={styles.wordCell}>
-                    <Text testID={`word-search-word-${word.id}`} variant='bodyMedium' numberOfLines={1} accessibilityLabel={isFound ? `${word.answer}, found` : word.answer} style={[styles.word, { color: isFound ? theme.colors.onSurfaceVariant : theme.colors.onSurface }, isFound && styles.wordFound]}>
-                      {word.answer}
-                    </Text>
+                    <WipeIn delayMs={listDelay(index)}>
+                      <Text testID={`word-search-word-${word.id}`} variant='bodyMedium' numberOfLines={1} accessibilityLabel={isFound ? `${word.answer}, found` : word.answer} style={[styles.word, { color: isFound ? theme.colors.onSurfaceVariant : theme.colors.onSurface }, isFound && styles.wordFound]}>
+                        {word.answer}
+                      </Text>
+                    </WipeIn>
                   </View>
                 )
               })}

@@ -14,6 +14,7 @@ import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { usePuzzleSlot } from '@/hooks/usePuzzleSlot'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
+import { PIECE_STAGGER_MS, WORD_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
 import { assignGuess, type CryptogramBoard, type CryptogramGuesses, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
 import { createPlayClock } from '@/utils/playClock'
 import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
@@ -23,6 +24,7 @@ import { PuzzleKeyboard } from './PuzzleKeyboard'
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
 import { formatClock, formatElapsed, PuzzleBoardFrame, type PuzzleHintHandle, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleBoardCovered } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
+import { WipeIn } from './WipeIn'
 
 const COLUMN_MAX_WIDTH = 480
 const GUTTER = 12
@@ -68,7 +70,8 @@ export const crackableWords = (board: CryptogramBoard): number[] => {
   return board.cipherWords.flatMap((word, index) => ([...word].every((cipher) => given[cipher] === board.plainByCipher[cipher]) ? [] : [index]))
 }
 
-// The coded answer and the keyboard. Keyed on the puzzle, so each starts clean.
+// The coded answer and the keyboard. Keyed on the puzzle, so each starts clean, and comes in with the
+// opening sweep (sceneReveal.ts): the keys column by column, then each word's cells one after another.
 const CryptogramBoardView = ({ board, initial, frozen, onSolved, onHint, onProgress, ref }: BoardProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
@@ -153,7 +156,9 @@ const CryptogramBoardView = ({ board, initial, frozen, onSolved, onHint, onProgr
           {board.cipherWords.map((word, wordIndex) => (
             <View key={`${word}:${wordIndex}`} style={styles.word}>
               {[...word].map((cipher, letterIndex) => (
-                <CipherCell key={letterIndex} cipher={cipher} guess={guesses[cipher]} state={stateOf(cipher)} size={size} disabled={disabled || locked.includes(cipher)} onPress={handleCell} />
+                <WipeIn key={letterIndex} delayMs={WORD_SWEEP_DELAY_MS + letterIndex * PIECE_STAGGER_MS}>
+                  <CipherCell cipher={cipher} guess={guesses[cipher]} state={stateOf(cipher)} size={size} disabled={disabled || locked.includes(cipher)} onPress={handleCell} />
+                </WipeIn>
               ))}
             </View>
           ))}
@@ -162,7 +167,7 @@ const CryptogramBoardView = ({ board, initial, frozen, onSolved, onHint, onProgr
           {wrong ? 'Not quite. Some letters are wrong.' : ' '}
         </Text>
       </ScrollView>
-      <PuzzleKeyboard used={used} fixed={fixed} disabled={disabled} onLetter={handleLetter} onErase={handleErase} />
+      <PuzzleKeyboard used={used} fixed={fixed} disabled={disabled} onLetter={handleLetter} onErase={handleErase} entrance />
     </>
   )
 }
@@ -264,7 +269,7 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
 
   const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
   return (
-    <PuzzleBoardFrame difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint} onHint={turn ? undefined : revealLetter} hintDisabled={elapsedMs !== null} hintAccessibilityHint='Solves the selected code letter'>
+    <PuzzleBoardFrame boardId={game.id} difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint} onHint={turn ? undefined : revealLetter} hintDisabled={elapsedMs !== null} hintAccessibilityHint='Solves the selected code letter'>
       <View style={[styles.body, { paddingBottom: insets.bottom + 8 }]}>
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
         <CryptogramBoardView key={game.id} ref={turn ? undefined : boardRef} board={board} initial={game.id === saved?.id ? saved.progress : undefined} frozen={elapsedMs !== null || turnOver} onSolved={handleSolved} onHint={handleHint} onProgress={handleProgress} />

@@ -1,6 +1,8 @@
 import { act, render } from '@testing-library/react-native'
+import { withDelay } from 'react-native-reanimated'
 
 import { WordSearchGrid, type WordSearchGridProps } from '@/components/WordSearchGrid'
+import { WORD_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
 
 type Point = { x: number; y: number }
 type PanHandlers = { enabled: boolean; onBegin: (point: Point) => void; onUpdate: (point: Point) => void; onFinalize: (event: object, success: boolean) => void }
@@ -23,6 +25,12 @@ jest.mock('react-native-gesture-handler', () => {
   return { Gesture: { Pan: () => chain }, GestureDetector: ({ children }: { children: unknown }) => children }
 })
 
+// The mock's own withDelay, watched, so a test can read when the grid's wipe is due.
+jest.mock('react-native-reanimated', () => {
+  const reanimated = jest.requireActual('../../__mocks__/react-native-reanimated')
+  return { ...reanimated, withDelay: jest.fn((_ms: number, value: unknown) => value) }
+})
+
 const CELL = 30
 const at = (row: number, col: number): Point => ({ x: (col + 0.5) * CELL, y: (row + 0.5) * CELL })
 const board = { size: 4, grid: ['CATS', 'XXXX', 'XXXX', 'XXXX'].map((row) => [...row]) }
@@ -34,6 +42,25 @@ const renderGrid = async (props: Partial<WordSearchGridProps> = {}) => {
 }
 
 describe('WordSearchGrid', () => {
+  // The grid's part of the board's opening sweep (Jay, 2026-12-16): its rows wiped in from the left in
+  // the word's band, the bottom row first, with whatever is already marked on them.
+  it('wipes its rows in with the board, and what is marked on them with them', async () => {
+    jest.mocked(withDelay).mockClear()
+    const { getByTestId } = await renderGrid({ entrance: true, found: [{ id: 'cats', start: { row: 0, col: 0 }, end: { row: 0, col: 3 } }] })
+
+    expect(withDelay).toHaveBeenCalledWith(WORD_SWEEP_DELAY_MS, expect.anything())
+    expect(getByTestId('word-search-letters').parent!.props.clipPath).toMatch(/^url\(#grid/)
+    expect(getByTestId('word-search-found-cats').parent!.props.clipPath).toMatch(/^url\(#grid/)
+  })
+
+  it('draws as it is without the sweep (the setup page and Home show it still)', async () => {
+    jest.mocked(withDelay).mockClear()
+    const { getByTestId } = await renderGrid()
+
+    expect(withDelay).not.toHaveBeenCalled()
+    expect(getByTestId('word-search-letters').parent!.props.clipPath).toBeUndefined()
+  })
+
   it('selects the line a drag covers, and shows it during the drag', async () => {
     const { onSelect, getByTestId, queryByTestId } = await renderGrid()
 

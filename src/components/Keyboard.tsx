@@ -110,8 +110,8 @@ const CASCADE_JITTER_MS = 300
 // own comment on why index rather than a measured pixel position) - every key sharing a column
 // index across all three rows starts at the same moment, so the sweep reads as one wavefront
 // moving left to right across the whole board rather than row by row.
-const ENTRANCE_COLUMN_STAGGER_MS = 60
-const ENTRANCE_DURATION_MS = 280
+export const ENTRANCE_COLUMN_STAGGER_MS = 60
+export const ENTRANCE_DURATION_MS = 280
 
 // Finds a letter's (row, column) position in the current layout - used to compute every other
 // key's distance from the winning key below. Column is the letter's plain index within its row,

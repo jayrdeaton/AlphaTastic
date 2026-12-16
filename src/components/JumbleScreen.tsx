@@ -15,6 +15,7 @@ import { usePuzzleOptions } from '@/hooks/usePuzzleOptions'
 import { usePuzzleSlot } from '@/hooks/usePuzzleSlot'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
+import { KEYBOARD_SWEEP_DELAY_MS, PIECE_STAGGER_MS, SCENE_START_DELAY_MS, WORD_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
 import { clearJumbleSlot, clearJumbleSlots, drawJumbleRound, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, type JumbleRound, type JumbleSlots, placeJumbleTile, revealJumbleLetter } from '@/utils/jumble'
 import { createPlayClock } from '@/utils/playClock'
 import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
@@ -23,6 +24,7 @@ import { turnDurationMs } from '@/utils/puzzleOptions'
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
 import { formatClock, formatElapsed, PuzzleBoardFrame, type PuzzleHintHandle, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleBoardCovered } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
+import { WipeIn } from './WipeIn'
 
 const COLUMN_MAX_WIDTH = 480
 const GUTTER = 16
@@ -32,6 +34,8 @@ const MIN_TILE = 26
 const MIN_TILES_ACROSS = 7
 // Long enough to see the word finished before the next one comes up.
 const NEXT_WORD_DELAY_MS = 800
+// Room around a tile for its shadow while it wipes in (WipeIn's bleed).
+const TILE_SHADOW_BLEED = 8
 
 type TileProps = { id: number; letter: string; size: number; disabled: boolean; onPress: (id: number) => void }
 
@@ -71,10 +75,12 @@ type WordProgress = { slots: JumbleSlots; locked: number[] }
 // `initial` is the answer as it was left, on a saved puzzle picked back up. `ref` hands the top pill's
 // Hint its reveal (PuzzleHintHandle); it's off in a Pass & Play turn, where revealing letter after letter
 // would win the race.
-type JumbleBoardProps = { puzzle: JumblePuzzle; initial?: WordProgress; frozen: boolean; onSolved: () => void; onHint: () => void; onProgress?: (progress: WordProgress) => void; ref?: Ref<PuzzleHintHandle> }
+type JumbleBoardProps = { puzzle: JumblePuzzle; initial?: WordProgress; frozen: boolean; entrance: boolean; onSolved: () => void; onHint: () => void; onProgress?: (progress: WordProgress) => void; ref?: Ref<PuzzleHintHandle> }
 
-// One scrambled answer. Keyed on the word, so each starts clean (or as it was left).
-const JumbleBoard = ({ puzzle, initial, frozen, onSolved, onHint, onProgress, ref }: JumbleBoardProps): JSX.Element => {
+// One scrambled answer. Keyed on the word, so each starts clean (or as it was left). The round's first
+// answer on the board (`entrance`) comes in with the opening sweep (sceneReveal.ts): Clear and the tiles
+// first, left to right, then each word's blanks; the answers after it come up as they are.
+const JumbleBoard = ({ puzzle, initial, frozen, entrance, onSolved, onHint, onProgress, ref }: JumbleBoardProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
   const focused = useIsFocused()
@@ -155,7 +161,11 @@ const JumbleBoard = ({ puzzle, initial, frozen, onSolved, onHint, onProgress, re
           <View key={wordStarts[wordIndex]} style={styles.tileRow}>
             {[...word].map((_letter, offset) => {
               const index = wordStarts[wordIndex] + offset
-              return <AnswerSlot key={index} index={index} letter={letterAt(index)} state={slotState(index)} size={size} disabled={disabled || locked.includes(index)} onPress={handleSlot} />
+              return (
+                <WipeIn key={index} enabled={entrance} delayMs={WORD_SWEEP_DELAY_MS + offset * PIECE_STAGGER_MS}>
+                  <AnswerSlot index={index} letter={letterAt(index)} state={slotState(index)} size={size} disabled={disabled || locked.includes(index)} onPress={handleSlot} />
+                </WipeIn>
+              )
             })}
           </View>
         ))}
@@ -163,12 +173,19 @@ const JumbleBoard = ({ puzzle, initial, frozen, onSolved, onHint, onProgress, re
       <Text testID='jumble-status' variant='bodyMedium' style={[styles.status, styles.centerText, { color: colors.danger }]}>
         {wrong ? 'Not quite. Tap a letter to take it back.' : ' '}
       </Text>
-      <View style={styles.pool}>{puzzle.tiles.map((tile) => (slots.includes(tile.id) ? <View key={tile.id} style={{ width: size, height: size }} /> : <PoolTile key={tile.id} id={tile.id} letter={tile.letter} size={size} disabled={disabled} onPress={handleTile} />))}</View>
-      <View style={styles.actions}>
+      {/* The wipe holds each tile's place, placed or not, so a tile taken back doesn't wipe in again. */}
+      <View style={styles.pool}>
+        {puzzle.tiles.map((tile, order) => (
+          <WipeIn key={tile.id} enabled={entrance} delayMs={KEYBOARD_SWEEP_DELAY_MS + order * PIECE_STAGGER_MS} bleed={TILE_SHADOW_BLEED}>
+            {slots.includes(tile.id) ? <View style={{ width: size, height: size }} /> : <PoolTile id={tile.id} letter={tile.letter} size={size} disabled={disabled} onPress={handleTile} />}
+          </WipeIn>
+        ))}
+      </View>
+      <WipeIn enabled={entrance} delayMs={KEYBOARD_SWEEP_DELAY_MS} style={styles.actions}>
         <Button mode='outlined' icon='backspace-outline' onPress={() => setSlots(clearJumbleSlots(slots, locked))} disabled={disabled || slots.every((slot, i) => slot === null || locked.includes(i))}>
           Clear
         </Button>
-      </View>
+      </WipeIn>
     </View>
   )
 }
@@ -211,6 +228,9 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
   const remainingRef = useRef(turnDurationMs(options))
   // The answer on the board as the board reports it, and how a saved one was left (its first board).
   const [word, setWord] = useState<BoardWord | null>(() => (saved ? { index: saved.progress.index, slots: saved.progress.slots, locked: saved.progress.locked } : null))
+  // The answer the round opened on (its first, or where a saved one was left), the one that comes in with
+  // the opening sweep. Answers only move forward, so it's the only one at that place.
+  const [openingIndex, setOpeningIndex] = useState(index)
   const [resumedWord] = useState(word)
   const { round } = game
   const total = round?.puzzles.length ?? 0
@@ -228,6 +248,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     setGame(draw())
     setWord(null)
     setIndex(0)
+    setOpeningIndex(0)
     setHints(0)
     hintsRef.current = 0
     setAdvancing(false)
@@ -302,13 +323,15 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
 
   const puzzle = round.puzzles[index]
   return (
-    <PuzzleBoardFrame difficultyTier={puzzle.difficultyTier} packLabel={round.packLabel} hint={puzzle.hint} reserveFor={themes} onHint={turn ? undefined : revealLetter} hintDisabled={advancing || elapsedMs !== null} hintAccessibilityHint='Puts one right letter in place'>
+    <PuzzleBoardFrame boardId={game.id} difficultyTier={puzzle.difficultyTier} packLabel={round.packLabel} hint={puzzle.hint} reserveFor={themes} onHint={turn ? undefined : revealLetter} hintDisabled={advancing || elapsedMs !== null} hintAccessibilityHint='Puts one right letter in place'>
       <View style={[styles.body, { paddingBottom: insets.bottom + GUTTER }]}>
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
-        <Text testID='jumble-progress' variant='labelLarge' style={[styles.centerText, { color: colors.onSurfaceVariant }]}>
-          Answer {index + 1} of {total}
-        </Text>
-        <JumbleBoard key={`${game.id}:${index}`} ref={turn ? undefined : boardRef} puzzle={puzzle} initial={resumedWord?.index === index && game.id === saved?.id ? resumedWord : undefined} frozen={advancing || elapsedMs !== null || turnOver} onSolved={handleSolved} onHint={handleHint} onProgress={turn ? undefined : handleProgress} />
+        <WipeIn key={game.id} delayMs={SCENE_START_DELAY_MS}>
+          <Text testID='jumble-progress' variant='labelLarge' style={[styles.centerText, { color: colors.onSurfaceVariant }]}>
+            Answer {index + 1} of {total}
+          </Text>
+        </WipeIn>
+        <JumbleBoard key={`${game.id}:${index}`} ref={turn ? undefined : boardRef} entrance={index === openingIndex} puzzle={puzzle} initial={resumedWord?.index === index && game.id === saved?.id ? resumedWord : undefined} frozen={advancing || elapsedMs !== null || turnOver} onSolved={handleSolved} onHint={handleHint} onProgress={turn ? undefined : handleProgress} />
       </View>
       <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} onStop={keepTime} />
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={message} onNext={newRound} /> : null}

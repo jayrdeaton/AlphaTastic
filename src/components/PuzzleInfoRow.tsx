@@ -1,20 +1,18 @@
-import { JSX, useCallback, useEffect, useState } from 'react'
+import { JSX, useCallback, useState } from 'react'
 import { type LayoutChangeEvent, StyleSheet, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 
 import { fitTitleSize, titleType } from '@/constants/typography'
 import { useDifficultyVibrantColors } from '@/hooks/useDifficultyColors'
 import { INFO_ROW_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
 import type { PuzzleDifficultyTier } from '@/utils/puzzleCatalog'
 
+import { WipeIn } from './WipeIn'
+
 // This row sits at the very top of the screen, so it's the LAST band in the whole-screen opening
-// sweep (see sceneReveal.ts): settling in, fading up and easing down into place, once the
-// keyboard/pips/word/artwork below it have already begun. A plain fade+settle rather than a
-// hand-drawn stroke reveal: unlike everything else in the sweep this is solid rn-paper chrome, not
-// an SVG path with anything to trace.
-const ENTRANCE_DURATION_MS = 260
-const ENTRANCE_TRANSLATE_Y = 8
+// sweep (see sceneReveal.ts), on every board: wiped in from the left, the way its title would be
+// written, once everything below it has begun (Jay, 2026-12-16: "I want that header we just added to
+// wipe in too"; it faded in until then).
 
 const DIFFICULTY_LABELS: Record<PuzzleDifficultyTier, string> = {
   easy: 'Easy',
@@ -44,8 +42,7 @@ export type PuzzleInfoRowProps = {
   // left out.
   reserveFor?: readonly PuzzleInfoRoom[]
   // Game.tsx's own gameReady. See Keyboard.tsx's identical `started` prop comment for the shared
-  // convention. Defaults true so a row mounted without wiring the real signal still gets a plain
-  // on-mount entrance rather than sitting permanently hidden.
+  // convention. Defaults true, as on the puzzle boards, whose sweep starts as they mount.
   started?: boolean
 }
 
@@ -97,18 +94,6 @@ export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, sta
 
   const rooms = reserveFor ?? [{ difficultyTier, hint }]
 
-  const entranceOpacity = useSharedValue(0)
-  const entranceTranslateY = useSharedValue(ENTRANCE_TRANSLATE_Y)
-  useEffect(() => {
-    if (!started) return
-    entranceOpacity.value = withDelay(INFO_ROW_SWEEP_DELAY_MS, withTiming(1, { duration: ENTRANCE_DURATION_MS, easing: Easing.out(Easing.cubic) }))
-    entranceTranslateY.value = withDelay(INFO_ROW_SWEEP_DELAY_MS, withTiming(0, { duration: ENTRANCE_DURATION_MS, easing: Easing.out(Easing.cubic) }))
-    // started is only ever set true once per Game instance (see its own prop comment), and nothing
-    // else here ever changes identity in a way that should re-fire this one-shot entrance.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started])
-  const entranceStyle = useAnimatedStyle(() => ({ opacity: entranceOpacity.value, transform: [{ translateY: entranceTranslateY.value }] }))
-
   if (!packLabel && !hint && !difficultyTier) return null
 
   return (
@@ -124,9 +109,11 @@ export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, sta
             </View>
           ))}
         </View>
-        <Animated.View style={[styles.shown, entranceStyle]}>
-          <Theme packLabel={packLabel} difficultyTier={difficultyTier} hint={hint} width={width} color={theme.colors.onSurface} captionColor={theme.colors.onSurfaceVariant} dotColor={difficultyTier ? difficultyVibrantColors[difficultyTier] : undefined} />
-        </Animated.View>
+        <View style={styles.shown}>
+          <WipeIn testID='puzzle-header-wipe' start={started} delayMs={INFO_ROW_SWEEP_DELAY_MS}>
+            <Theme packLabel={packLabel} difficultyTier={difficultyTier} hint={hint} width={width} color={theme.colors.onSurface} captionColor={theme.colors.onSurfaceVariant} dotColor={difficultyTier ? difficultyVibrantColors[difficultyTier] : undefined} />
+          </WipeIn>
+        </View>
       </View>
     </View>
   )
