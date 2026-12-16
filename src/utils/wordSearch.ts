@@ -224,6 +224,13 @@ const selectionLetters = (grid: string[][], start: GridCell, end: GridCell): str
   return letters
 }
 
+// Reveal Letter's word: one not found and not circled yet, picked at random (Jay, 2026-12-16: not
+// always the next one down the list). Null once every word left is circled.
+export const pickWordToReveal = (words: readonly PlacedWord[], foundIds: readonly string[], revealed: readonly string[], rng: Rng = Math.random): PlacedWord | null => {
+  const open = words.filter((word) => !foundIds.includes(word.id) && !revealed.includes(word.id))
+  return open.length > 0 ? pickFrom(open, rng) : null
+}
+
 // The unfound word a selection spells, read from either end. It's matched by its letters, not where the
 // word was placed, so a copy the filler happened to spell counts too.
 export const findSelectedWord = (board: Pick<WordSearchGrid, 'grid' | 'words'>, foundIds: readonly string[], start: GridCell, end: GridCell): PlacedWord | null => {

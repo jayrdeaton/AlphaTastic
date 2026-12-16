@@ -19,6 +19,11 @@ const mockSounds = { playCorrect: jest.fn(), playWin: jest.fn() }
 jest.mock('@/hooks/useGameHaptics', () => ({ useGameHaptics: () => mockHaptics }))
 jest.mock('@/hooks/useSoundEffects', () => ({ useSoundEffects: () => mockSounds }))
 jest.mock('@/utils/navigation', () => ({ ...jest.requireActual('@/utils/navigation'), safeBack: jest.fn() }))
+// Reveal Letter picks its word at random; here always the first left in the list, so each test knows which.
+jest.mock('@/utils/wordSearch', () => {
+  const actual = jest.requireActual('@/utils/wordSearch')
+  return { ...actual, pickWordToReveal: jest.fn((words, foundIds, revealed) => actual.pickWordToReveal(words, foundIds, revealed, () => 0)) }
+})
 jest.mock('@/effects/registry', () => {
   const { createElement } = jest.requireActual('react')
   const { Text } = jest.requireActual('react-native')
@@ -160,8 +165,9 @@ describe('WordSearchScreen', () => {
     expect(mockGrid.rings).toEqual([])
   })
 
-  // Its hint is Reveal Letter: the first letter of the next word in the list not found yet, circled.
-  it('circles the first letter of the next word not found on each Reveal Letter, and names its place', async () => {
+  // Its hint is Reveal Letter: the first letter of a word not found or circled yet (picked at random,
+  // here the first left in the list), circled.
+  it('circles the first letter of a word not found on each Reveal Letter, and names its place', async () => {
     const { getByText, getByLabelText } = await renderScreen()
     const [first, second, third] = mockGrid.board.words
 

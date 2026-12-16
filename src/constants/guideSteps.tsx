@@ -15,7 +15,7 @@ import { CRYPTOGRAM_GAME_ID, type GameId, HANGMAN_GAME_ID, JUMBLE_GAME_ID, WORD_
 // - Word Search: a drag snaps to a straight line and reads from either end (wordSearch.ts). Straight is
 //   across and down; Directions adds diagonals, then every way, backward too (puzzleOptions.ts).
 // - Jumble: a tile goes into the first open space and a placed one goes back on a press (jumble.ts).
-//   Reveal Letter fixes the next right letter, and is off during a Pass & Play turn.
+//   Reveal Letter fixes one right letter, in a place picked at random, and is off during a Pass & Play turn.
 // - Cryptogram: no letter stands for itself (createCipher); writing a letter fills in every copy of the
 //   code letter (assignGuess).
 // - The puzzle games' Pass & Play: a race for points against the turn player's Timer (PuzzlePnpRound).
@@ -32,7 +32,7 @@ const STEPS: Record<GameId, (input: Input) => GuideStep[]> = {
     { title: 'Pass & Play', body: 'Players added on the setup page take turns, or write words for each other.', art: <GuidePlayers /> }
   ],
   [WORD_SEARCH_GAME_ID]: () => [{ title: 'Find the Words', body: 'Drag from one end of a word to the other, in a straight line.', art: <GuideGrid /> }, { title: 'Which Way to Look', body: 'Words run across and down. Directions can add diagonal and backward ones.', art: <GuideDirections /> }, puzzleRace()],
-  [JUMBLE_GAME_ID]: ({ touch }) => [{ title: 'Spell the Answer', body: touch ? 'Tap letters to put them in order. Tap a placed one to take it back.' : 'Click or type letters in order. Click a placed one to take it back.', art: <GuideScramble /> }, { title: 'If You Get Stuck', body: 'Playing alone, Reveal Letter puts the next right letter in place.', art: <GuideHelp /> }, puzzleRace()],
+  [JUMBLE_GAME_ID]: ({ touch }) => [{ title: 'Spell the Answer', body: touch ? 'Tap letters to put them in order. Tap a placed one to take it back.' : 'Click or type letters in order. Click a placed one to take it back.', art: <GuideScramble /> }, { title: 'If You Get Stuck', body: 'Playing alone, Reveal Letter puts one right letter in place.', art: <GuideHelp /> }, puzzleRace()],
   [CRYPTOGRAM_GAME_ID]: ({ touch }) => [{ title: 'Crack the Code', body: 'Every letter has been swapped for another, and none stands for itself.', art: <GuideCode /> }, { title: 'Write It In', body: touch ? 'Tap a code letter, then the letter it stands for. It fills in everywhere.' : 'Click a code letter, then type what it stands for. It fills in everywhere.', art: <GuideWriteIn /> }, puzzleRace()]
 }
 

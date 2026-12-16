@@ -117,14 +117,14 @@ export const GuideScramble = (): JSX.Element => (
   </Art>
 )
 
-// Jumble: an answer with its first letter fixed by Reveal Letter (JumbleScreen's fixed slot), over the
-// button.
+// Jumble: an answer with one letter, not the first, fixed by Reveal Letter (JumbleScreen's fixed slot;
+// it picks the place at random), over the button.
 export const GuideHelp = (): JSX.Element => {
   const { colors } = useTheme()
   return (
     <Art gap={10}>
       <View style={styles.row}>
-        {[...'L   '].map((letter, i) =>
+        {[...'  O '].map((letter, i) =>
           letter === ' ' ? (
             <View key={i} style={[styles.slot, { borderColor: colors.outline }]} />
           ) : (

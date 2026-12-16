@@ -107,18 +107,31 @@ describe('placing tiles', () => {
 describe('revealJumbleLetter', () => {
   const puzzle = puzzleOf('CAT')
 
-  it('puts the right letter in the first place that needs one', () => {
-    expect(revealJumbleLetter(puzzle, [null, null, null])).toEqual({ index: 0, slots: [0, null, null] })
+  const first = () => 0
+  const last = () => 0.999
+
+  // At random (Jay, 2026-12-16), not always the first place, which spelled the answer from its front.
+  it('puts the right letter in a place picked at random from those that need one', () => {
+    expect(revealJumbleLetter(puzzle, [null, null, null], first)).toEqual({ index: 0, slots: [0, null, null] })
+    expect(revealJumbleLetter(puzzle, [null, null, null], () => 0.5)).toEqual({ index: 1, slots: [null, 1, null] })
+    expect(revealJumbleLetter(puzzle, [null, null, null], last)).toEqual({ index: 2, slots: [null, null, 2] })
+  })
+
+  it('reaches every place that needs a letter, and only those', () => {
+    const reached = new Set<number>()
+    for (let seed = 0; seed < 50; seed++) reached.add(revealJumbleLetter(puzzleOf('HORSE'), [0, null, null, 3, null], seeded(seed))!.index)
+    expect([...reached].sort()).toEqual([1, 2, 4])
   })
 
   it('takes the letter from where it was wrong, and returns what it replaces', () => {
-    expect(revealJumbleLetter(puzzle, [1, 0, null])).toEqual({ index: 0, slots: [0, null, null] })
+    expect(revealJumbleLetter(puzzle, [1, 0, null], first)).toEqual({ index: 0, slots: [0, null, null] })
   })
 
   it('never takes a letter from a place it is right in', () => {
     const repeated = puzzleOf('ABA')
-    expect(revealJumbleLetter(repeated, [0, null, null])).toEqual({ index: 1, slots: [0, 1, null] })
-    expect(revealJumbleLetter(repeated, [0, 1, null])).toEqual({ index: 2, slots: [0, 1, 2] })
+    expect(revealJumbleLetter(repeated, [0, null, null], first)).toEqual({ index: 1, slots: [0, 1, null] })
+    expect(revealJumbleLetter(repeated, [0, null, null], last)).toEqual({ index: 2, slots: [0, null, 2] })
+    expect(revealJumbleLetter(repeated, [0, 1, null], first)).toEqual({ index: 2, slots: [0, 1, 2] })
   })
 
   it('has nothing to reveal once solved', () => {

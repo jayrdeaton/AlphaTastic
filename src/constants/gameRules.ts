@@ -9,9 +9,10 @@ import { CRYPTOGRAM_GAME_ID, type GameId, HANGMAN_GAME_ID, JUMBLE_GAME_ID, WORD_
 //   Write-In, and the badges count words solved of words played (SeatsRow).
 // - Word Search: a drag snaps to one of eight lines and reads from either end (wordSearch.ts); the
 //   Grid and Directions settings (puzzleOptions.ts); one pack per grid, named at the top; Reveal Letter
-//   circles the first letter of the next word in the list not found yet (WordSearchScreen).
+//   circles the first letter of a word not found yet, picked at random (pickWordToReveal).
 // - Jumble: a tile goes into the first open space and a placed one goes back on a press (jumble.ts);
-//   a full wrong answer says "Not quite"; Reveal Letter fixes the next right letter.
+//   a full wrong answer says "Not quite"; Reveal Letter fixes a right letter in a place picked at
+//   random (revealJumbleLetter).
 // - Cryptogram: no letter stands for itself (createCipher); a letter is written once, and writing it
 //   again moves it (assignGuess); Head Start's letters and Reveal Letter's are fixed.
 // - The puzzle games show the pack and any clue at the top from the start (PuzzleBoardFrame); only
@@ -38,12 +39,12 @@ const RULES: Record<GameId, (input: Input) => GameRules> = {
   }),
   [WORD_SEARCH_GAME_ID]: () => ({
     title: 'Word Search',
-    rules: ['Every word in the list is hidden in the grid, in a straight line.', "Drag from a word's first letter to its last to mark it. Either end works.", 'Words run across and down. Directions adds diagonals, or every way, backward too.', 'Grid sets the size: a bigger grid hides more words.', "Reveal Letter circles the first letter of the next word in the list you haven't found.", 'Every grid comes from one of your packs, named at the top. Find every word to win.'],
+    rules: ['Every word in the list is hidden in the grid, in a straight line.', "Drag from a word's first letter to its last to mark it. Either end works.", 'Words run across and down. Directions adds diagonals, or every way, backward too.', 'Grid sets the size: a bigger grid hides more words.', "Reveal Letter circles the first letter of a word you haven't found yet.", 'Every grid comes from one of your packs, named at the top. Find every word to win.'],
     passAndPlay: [...puzzleRace('A point for every word found before time runs out.'), NO_REVEAL]
   }),
   [JUMBLE_GAME_ID]: (input) => ({
     title: 'Jumble',
-    rules: ['Unscramble the letters to spell an answer.', `${Tap(input)} a letter to put it in the next open space, and ${tap(input)} a placed letter to take it back.${input.atComputer ? ' Typing works too.' : ''}`, "A full answer that isn't right says so. Take letters back and try again.", 'Unscramble every answer to win. Round sets how many there are, and Length how long.', "A round's answers all come from one of your packs, named at the top with any clue.", 'Reveal Letter puts the next right letter in place.'],
+    rules: ['Unscramble the letters to spell an answer.', `${Tap(input)} a letter to put it in the next open space, and ${tap(input)} a placed letter to take it back.${input.atComputer ? ' Typing works too.' : ''}`, "A full answer that isn't right says so. Take letters back and try again.", 'Unscramble every answer to win. Round sets how many there are, and Length how long.', "A round's answers all come from one of your packs, named at the top with any clue.", 'Reveal Letter puts one right letter in place, anywhere in the answer.'],
     passAndPlay: [...puzzleRace('A point for every answer unscrambled before time runs out.'), NO_REVEAL]
   }),
   [CRYPTOGRAM_GAME_ID]: (input) => ({

@@ -14,7 +14,7 @@ import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { createPlayClock } from '@/utils/playClock'
 import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
 import { turnDurationMs } from '@/utils/puzzleOptions'
-import { drawWordSearch, findSelectedWord, type FoundWord, type GridCell, type WordSearchBoard } from '@/utils/wordSearch'
+import { drawWordSearch, findSelectedWord, type FoundWord, type GridCell, pickWordToReveal, type WordSearchBoard } from '@/utils/wordSearch'
 
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
 import { formatClock, formatElapsed, PUZZLE_CLOCK_HEIGHT, PUZZLE_TOP_HEIGHT, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable } from './PuzzleScreenParts'
@@ -37,8 +37,9 @@ const ACTIONS_HEIGHT = 52
 // next board picks it back up.
 //
 // Its hint is Reveal Letter (Jay, 2026-12-16: the Hint pill only ever held the pack, which the word list
-// gives away): each press circles the first letter of the next word in the list not found yet, and
-// picks that word out in the list, so it's still the player's to find which way it runs.
+// gives away): each press circles the first letter of a word not found or circled yet, picked at random
+// (pickWordToReveal), and picks that word out in the list, so it's still the player's to find which way
+// it runs.
 //
 // A Pass & Play turn (`turn`, see PuzzlePnpRound) is a race: a point for every word found before the
 // turn player's timer runs out, and finding them all ends it early. Reveal Letter is off during one.
@@ -98,15 +99,16 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
 
   const foundIds = useMemo(() => new Set(found.map(({ id }) => id)), [found])
-  // The words circled and not found yet, and the next one Reveal Letter would circle.
+  // The words circled and not found yet, and whether Reveal Letter has one left to circle.
   const rings = useMemo(() => (board?.words ?? []).filter((word) => revealed.includes(word.id) && !foundIds.has(word.id)), [board, revealed, foundIds])
   const ringCells = useMemo(() => rings.map(({ start }) => start), [rings])
-  const nextToReveal = board?.words.find((word) => !foundIds.has(word.id) && !revealed.includes(word.id))
+  const canReveal = rings.length + foundIds.size < (board?.words.length ?? 0)
   const handleReveal = useCallback(() => {
-    if (!nextToReveal) return
-    setRevealed((current) => [...current, nextToReveal.id])
+    const word = board ? pickWordToReveal(board.words, [...foundIds], revealed) : null
+    if (!word) return
+    setRevealed((current) => (current.includes(word.id) ? current : [...current, word.id]))
     setHints((count) => count + 1)
-  }, [nextToReveal])
+  }, [board, foundIds, revealed])
 
   const handleSelect = useCallback(
     (start: GridCell, end: GridCell) => {
@@ -179,7 +181,7 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
             </View>
             {turn ? null : (
               <View style={styles.actions}>
-                <Button mode='outlined' icon='format-letter-case' onPress={handleReveal} disabled={solved || !nextToReveal}>
+                <Button mode='outlined' icon='format-letter-case' onPress={handleReveal} disabled={solved || !canReveal}>
                   Reveal Letter
                 </Button>
               </View>

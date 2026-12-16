@@ -21,7 +21,11 @@ jest.mock('@/effects/registry', () => {
   const { Text } = jest.requireActual('react-native')
   return { DEFAULT_CELEBRATION: { Component: () => createElement(Text, { testID: 'fireworks' }) } }
 })
-jest.mock('@/utils/jumble', () => ({ ...jest.requireActual('@/utils/jumble'), drawJumbleRound: jest.fn() }))
+// Reveal Letter picks its place at random; here always the first open one, so each test knows where it lands.
+jest.mock('@/utils/jumble', () => {
+  const actual = jest.requireActual('@/utils/jumble')
+  return { ...actual, drawJumbleRound: jest.fn(), revealJumbleLetter: jest.fn((puzzle, slots) => actual.revealJumbleLetter(puzzle, slots, () => 0)) }
+})
 
 const puzzle = (answer: string): JumblePuzzle => {
   const letters = answer.replace(/ /g, '')

@@ -5,7 +5,7 @@ import type { JumbleOptions, PuzzleLength, PuzzleShape } from '@/utils/puzzleOpt
 import { buildHint } from '@/utils/puzzlePicker'
 
 import { answerWords, drawFromPacks } from './packDraw'
-import { type Rng, shuffled } from './random'
+import { pickFrom, type Rng, shuffled } from './random'
 
 type JumbleLengthRules = { maxWords: number; minLetters: number; maxLetters: number; maxWordLetters: number }
 export type JumbleRules = JumbleLengthRules & { answers: number }
@@ -92,12 +92,14 @@ export const isJumbleFull = (slots: JumbleSlots): boolean => !slots.includes(nul
 // Spelled by its letters, so two of the same letter can sit either way round.
 export const isJumbleSolved = (puzzle: Pick<JumblePuzzle, 'letters' | 'tiles'>, slots: JumbleSlots): boolean => slots.map((slot) => letterOf(puzzle, slot)).join('') === puzzle.letters && isJumbleFull(slots)
 
-// A hint: the first position not holding its right letter gets one, taken from the pool or from a
-// position it's wrong in, never from one it's right in. Null with nothing left to fix.
-export const revealJumbleLetter = (puzzle: Pick<JumblePuzzle, 'letters' | 'tiles'>, slots: JumbleSlots): { slots: JumbleSlots; index: number } | null => {
+// A hint: a position not holding its right letter, picked at random (Jay, 2026-12-16: the first one
+// spelled the answer out from its front, the letter that gives most away), gets one, taken from the pool
+// or from a position it's wrong in, never from one it's right in. Null with nothing left to fix.
+export const revealJumbleLetter = (puzzle: Pick<JumblePuzzle, 'letters' | 'tiles'>, slots: JumbleSlots, rng: Rng = Math.random): { slots: JumbleSlots; index: number } | null => {
   const isRight = (index: number) => letterOf(puzzle, slots[index]) === puzzle.letters[index]
-  const index = slots.findIndex((_slot, i) => !isRight(i))
-  if (index < 0) return null
+  const open = slots.flatMap((_slot, i) => (isRight(i) ? [] : [i]))
+  if (open.length === 0) return null
+  const index = pickFrom(open, rng)
   const wanted = puzzle.letters[index]
   const spare = puzzle.tiles.find((tile) => tile.letter === wanted && !slots.includes(tile.id)) ?? puzzle.tiles.find((tile) => tile.letter === wanted && !isRight(slots.indexOf(tile.id)))
   if (!spare) return null

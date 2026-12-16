@@ -1,5 +1,5 @@
 import { getPuzzleManifest } from '@/utils/puzzleCatalog'
-import { buildWordSearch, describeWordSearch, drawWordSearch, findSelectedWord, type GridCell, snapWordSearchSelection, wordSearchCellAt, wordSearchEntries, type WordSearchGrid, wordSearchLines, wordSearchRulesFor } from '@/utils/wordSearch'
+import { buildWordSearch, describeWordSearch, drawWordSearch, findSelectedWord, type GridCell, pickWordToReveal, snapWordSearchSelection, wordSearchCellAt, wordSearchEntries, type WordSearchGrid, wordSearchLines, wordSearchRulesFor } from '@/utils/wordSearch'
 
 // A small seeded generator, so a failure names the seed that caused it.
 const seeded = (seed: number) => () => {
@@ -187,5 +187,23 @@ describe('findSelectedWord', () => {
   it('ignores a word already found, and letters that spell nothing', () => {
     expect(findSelectedWord(board, ['cats'], { row: 0, col: 0 }, { row: 0, col: 3 })).toBeNull()
     expect(findSelectedWord(board, [], { row: 0, col: 0 }, { row: 0, col: 2 })).toBeNull()
+  })
+})
+
+// Reveal Letter's word, at random (Jay, 2026-12-16), not always the next one down the list.
+describe('pickWordToReveal', () => {
+  const word = (id: string) => ({ id, answer: id, letters: id.toUpperCase(), start: { row: 0, col: 0 }, end: { row: 0, col: id.length - 1 } })
+  const words = ['lion', 'tiger', 'zebra', 'panda', 'otter'].map(word)
+
+  it('picks at random among the words neither found nor circled', () => {
+    expect(pickWordToReveal(words, [], [], () => 0)?.id).toBe('lion')
+    expect(pickWordToReveal(words, [], [], () => 0.999)?.id).toBe('otter')
+    const picked = new Set<string>()
+    for (let seed = 0; seed < 50; seed++) picked.add(pickWordToReveal(words, ['lion'], ['zebra'], seeded(seed))!.id)
+    expect([...picked].sort()).toEqual(['otter', 'panda', 'tiger'])
+  })
+
+  it('has nothing to pick once every word left is circled', () => {
+    expect(pickWordToReveal(words, ['lion', 'tiger'], ['zebra', 'panda', 'otter'])).toBeNull()
   })
 })
