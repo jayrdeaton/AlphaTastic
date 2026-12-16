@@ -73,7 +73,7 @@ const soloRound = (playerKey = GUEST_PLAYER_KEY) => selectSoloRound(store.getSta
 // A solo round waiting on the board, on the Classic art, with a guess on it.
 const seedSoloRound = (playerKey = GUEST_PLAYER_KEY) => {
   store.dispatch(roundActions.startSolo({ playerKey, puzzle: { phrase: 'DOG', modeId: DEFAULT_MODE.id, sourceMode: 'random' } }))
-  store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters: ['D', 'Q'], hintRevealed: false }))
+  store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters: ['D', 'Q'], hinted: [] }))
 }
 
 // Hangman's art on its setup page (Jay, 2026-11-19), tiles after HexFleet's arena picker.

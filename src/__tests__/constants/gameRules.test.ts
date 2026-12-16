@@ -33,8 +33,8 @@ describe("each game's rules", () => {
   })
 
   // Every line has to be true in the game as it plays.
-  it('says six wrong letters lose a Hangman round, which is every art', () => {
-    expect(allLines(HANGMAN_GAME_ID).join(' ')).toContain('Six wrong letters')
+  it('says six misses lose a Hangman round, which is every art', () => {
+    expect(allLines(HANGMAN_GAME_ID).join(' ')).toContain('Six misses lose the round.')
     expect(new Set(ALL_MODES.map((mode) => mode.maxMistakes))).toEqual(new Set([6]))
   })
 
@@ -50,17 +50,23 @@ describe("each game's rules", () => {
     expect(text).toMatch(/A point for every/)
   })
 
-  // Reveal Letter is in all three puzzle games (Word Search's since 2026-12-16), and off in a turn.
-  it.each(PUZZLE_GAME_IDS)('says %s has Reveal Letter, off during a turn', (game) => {
-    expect(gameRulesFor(game, TOUCH).rules.join(' ')).toContain('Reveal Letter')
-    expect(gameRulesFor(game, TOUCH).passAndPlay).toContain('Reveal Letter is off during a turn.')
+  // Every game's Hint is the lightbulb at the top, and its pack is named at the top (Jay, 2026-12-16); in
+  // the puzzle games Hint reveals a letter and is off in a turn.
+  it.each(PUZZLE_GAME_IDS)('says %s has a Hint that reveals a letter, off during a turn, and where the pack is', (game) => {
+    const rules = gameRulesFor(game, TOUCH).rules.join(' ')
+    expect(rules).toMatch(/Hint, the lightbulb at the top, (circles|puts|solves)[^.]*letter/)
+    expect(rules).toMatch(/named at the top/)
+    expect(rules).not.toContain('Reveal Letter')
+    expect(gameRulesFor(game, TOUCH).passAndPlay).toContain('Hint is off during a turn.')
   })
 
-  // Only Hangman has a Hint to press, and it opens on the pack and the clue together (PuzzleInfoRow);
-  // the puzzle games show theirs from the start.
-  it('names Hint only in Hangman, never as one thing and then another', () => {
-    expect(allLines(HANGMAN_GAME_ID).join(' ')).not.toMatch(/Hint shows[^.]*, then/)
-    for (const game of PUZZLE_GAME_IDS) expect(allLines(game).join(' ')).not.toMatch(/\bHint\b/)
+  // Hangman's Hint fills in a letter for a miss, and is off with one left so it never loses the round
+  // (Game's handleHint); the pack is at the top from the start.
+  it("says Hangman's Hint costs a miss and is off with one left, and where the pack is", () => {
+    const rules = gameRulesFor(HANGMAN_GAME_ID, TOUCH).rules.join(' ')
+    expect(rules).toContain('Hint, the lightbulb at the top, fills in a letter for one miss.')
+    expect(rules).toContain("It's off with one miss left.")
+    expect(rules).toMatch(/named at the top/)
   })
 
   it('has each game say how it is won', () => {

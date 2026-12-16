@@ -29,6 +29,11 @@ import { puzzleManifest } from '../../data/puzzleCatalog.generated'
 
 // Every draw goes through resolvePuzzle, so the tests decide what comes out of it and read what it
 // was asked for. The rest of the module stays real.
+// Hint's letter, pinned to the picker's first choice (DOG's O once D is in, CAT's C).
+jest.mock('@/utils/hangmanHint', () => {
+  const actual = jest.requireActual<typeof import('@/utils/hangmanHint')>('@/utils/hangmanHint')
+  return { pickHintLetter: (phrase: string, guessed: string[]) => actual.pickHintLetter(phrase, guessed, () => 0) }
+})
 jest.mock('@/utils/puzzlePicker', () => ({
   ...jest.requireActual('@/utils/puzzlePicker'),
   resolvePuzzle: jest.fn()
@@ -185,7 +190,7 @@ describe('GameScreen (solo)', () => {
   // The mock's useFocusEffect cleans up on unmount, standing in for any blur: on the web the
   // browser's own back button takes the player off this screen without ever calling leave().
   it('clears it again when the screen goes away without leave(), keeping the round for Continue', async () => {
-    seedRound(savedPuzzle(), { guessedLetters: ['D'], hintRevealed: false })
+    seedRound(savedPuzzle(), { guessedLetters: ['D'], hinted: [] })
     const screen = await renderScreen()
     expect(store.getState().round.activeMode).toBe('solo')
 
@@ -197,19 +202,18 @@ describe('GameScreen (solo)', () => {
   })
 
   describe('a saved round', () => {
-    it('comes back with its guesses and hint as they were left: the guessed keys disabled, the wrong guess counted, the hint open', async () => {
-      seedRound(savedPuzzle({ hint: 'A loyal pet' }), { guessedLetters: ['D', 'Q'], hintRevealed: true })
+    it("comes back with its guesses and Hint's letters as they were left: the guessed keys disabled, every miss counted, the clue shown", async () => {
+      seedRound(savedPuzzle({ hint: 'A loyal pet' }), { guessedLetters: ['D', 'Q', 'O'], hinted: ['O'] })
       const screen = await renderScreen()
 
-      expect(revealed(screen)).toEqual(['D', '_', '_'])
+      expect(revealed(screen)).toEqual(['D', 'O', '_'])
       expect(keyDisabled(screen, 'D')).toBe(true)
       expect(keyDisabled(screen, 'Q')).toBe(true)
-      expect(keyDisabled(screen, 'O')).toBe(false)
-      expect(screen.getByLabelText('Wrong guesses: 1 of 6 (Q)')).toBeTruthy()
-      expect(pipFilled(screen, 0)).toBe(true)
-      expect(pipFilled(screen, 1)).toBe(false)
-      // Revealed, the pill shows what's behind it instead of the Hint button.
-      expect(screen.queryByText('Hint')).toBeNull()
+      expect(keyDisabled(screen, 'O')).toBe(true)
+      expect(keyDisabled(screen, 'G')).toBe(false)
+      expect(screen.getByLabelText('Misses: 2 of 6 (Q, Hint)')).toBeTruthy()
+      expect(pipFilled(screen, 1)).toBe(true)
+      expect(pipFilled(screen, 2)).toBe(false)
       expect(screen.getByText(/A loyal pet/)).toBeTruthy()
 
       await settle()
@@ -217,22 +221,21 @@ describe('GameScreen (solo)', () => {
       expect(mockResolvePuzzle).not.toHaveBeenCalled()
     })
 
-    it('saves every guess, and opening the hint, into the round slice as it happens', async () => {
+    it("saves every guess, and Hint's letters, into the round slice as it happens", async () => {
       seedRound(savedPuzzle({ hint: 'A loyal pet' }))
       const screen = await renderScreen()
 
       await guess(screen, ['D'])
       expect(solo().guessedLetters).toEqual(['D'])
       await guess(screen, ['Q'])
-      expect(solo().guessedLetters).toEqual(['D', 'Q'])
-      expect(solo().hintRevealed).toBe(false)
+      expect(solo()).toMatchObject({ guessedLetters: ['D', 'Q'], hinted: [] })
 
-      await fireEvent.press(screen.getByLabelText('Show hint'))
-      expect(solo()).toMatchObject({ guessedLetters: ['D', 'Q'], hintRevealed: true })
+      await fireEvent.press(screen.getByLabelText('Hint'))
+      expect(solo()).toMatchObject({ guessedLetters: ['D', 'Q', 'O'], hinted: ['O'] })
     })
 
     it('redraws the round on the board in a newly picked art right away, keeping its guesses and drawing nothing new', async () => {
-      seedRound(savedPuzzle(), { guessedLetters: ['D'], hintRevealed: false })
+      seedRound(savedPuzzle(), { guessedLetters: ['D'], hinted: [] })
       const screen = await renderScreen()
       await settle()
       const fontSize = () => screen.getByLabelText('Secret word display').props.children[0].props.fontSize
@@ -285,7 +288,7 @@ describe('GameScreen (solo)', () => {
     it('draws the next puzzle from the same pack when the saved round already ended on a single-pack draw', async () => {
       storeSettings({ selectedPackKeys: ['pack-1', 'pack-3'] })
       // Won while the app was closed (every letter found), so it was already recorded.
-      seedRound(savedPuzzle({ packKey: 'pack-7', packScope: 'single' }), { guessedLetters: ['D', 'O', 'G'], hintRevealed: false })
+      seedRound(savedPuzzle({ packKey: 'pack-7', packScope: 'single' }), { guessedLetters: ['D', 'O', 'G'], hinted: [] })
       const screen = await renderScreen()
 
       await waitFor(() => expect(mockResolvePuzzle).toHaveBeenCalledTimes(1))
@@ -299,7 +302,7 @@ describe('GameScreen (solo)', () => {
     it('draws from the whole selection when the saved round already ended on a selection-wide draw', async () => {
       storeSettings({ selectedPackKeys: ['pack-1', 'pack-3'] })
       // Lost: six wrong guesses.
-      seedRound(savedPuzzle({ packKey: 'pack-1', packScope: 'selection' }), { guessedLetters: ['Q', 'W', 'E', 'R', 'T', 'Y'], hintRevealed: false })
+      seedRound(savedPuzzle({ packKey: 'pack-1', packScope: 'selection' }), { guessedLetters: ['Q', 'W', 'E', 'R', 'T', 'Y'], hinted: [] })
       await renderScreen()
 
       await waitFor(() => expect(mockResolvePuzzle).toHaveBeenCalledTimes(1))
@@ -381,7 +384,7 @@ describe('GameScreen (solo)', () => {
             resolveUnlockMap = resolve
           })
       )
-      seedRound(savedPuzzle(), { guessedLetters: ['D', 'O'], hintRevealed: false })
+      seedRound(savedPuzzle(), { guessedLetters: ['D', 'O'], hinted: [] })
       const screen = await renderScreen()
 
       // The last letter lands while the screen's first unlock map read is still pending.
@@ -423,7 +426,7 @@ describe('GameScreen (solo)', () => {
       expect(config.difficulty).toBe('hard')
       expect(config.mode.id).toBe('robot')
       // A fresh board for the new word, the card gone with the old one.
-      expect(solo()).toMatchObject({ puzzle: { phrase: 'FISH', modeId: 'robot' }, guessedLetters: [], hintRevealed: false })
+      expect(solo()).toMatchObject({ puzzle: { phrase: 'FISH', modeId: 'robot' }, guessedLetters: [], hinted: [] })
       expect(revealed(screen)).toEqual(['_', '_', '_', '_'])
       expect(screen.queryByText('You Lost!')).toBeNull()
     })
@@ -496,7 +499,7 @@ describe('GameScreen (solo)', () => {
     it('shows no achievement callout on an ordinary win that unlocks nothing new', async () => {
       // One flawless win already behind the player, its unlocks already earned (the provider's mount
       // sweep records them).
-      store.dispatch(achievementsActions.update({ stats: applySoloRound(createDefaultStats(), { result: 'win', wrongGuesses: 0, guessCount: 3, hintAvailable: false, hintRevealed: false, completedPackKeys: [] }, null) }))
+      store.dispatch(achievementsActions.update({ stats: applySoloRound(createDefaultStats(), { result: 'win', wrongGuesses: 0, guessCount: 3, hints: 0, completedPackKeys: [] }, null) }))
       seedRound(plainCat)
       const screen = await renderScreen()
 
@@ -562,27 +565,20 @@ describe('GameScreen (solo)', () => {
         expect(stats().wonModeIds).toEqual([])
       })
 
-      // The board offers its Hint pill whenever there's a pack label or a hint behind it
-      // (PuzzleInfoRow), so a win that never opened it counts even with no hint text.
-      it('counts a no-hint win on a puzzle whose only hint is its pack label', async () => {
-        await winCat({ packLabel: 'Animals' })
-        expect(stats().noHintWins).toBe(1)
-      })
-
-      it("counts no no-hint win when there's no Hint pill at all", async () => {
+      it('counts a win with no miss as flawless and without a hint', async () => {
         await winCat({})
-        expect(stats().noHintWins).toBe(0)
+        expect(stats()).toMatchObject({ flawlessWins: 1, noHintWins: 1 })
       })
 
-      it('counts no no-hint win when the hint was opened', async () => {
+      // A Hint costs a miss (Jay, 2026-12-16), so a win with one is neither.
+      it('counts no flawless or no-hint win when Hint was used', async () => {
         seedRound({ ...plainCat, hint: 'A pet' })
         const screen = await renderScreen()
-        await fireEvent.press(screen.getByLabelText('Show hint'))
-        await guess(screen, ['C', 'A', 'T'])
+        await fireEvent.press(screen.getByLabelText('Hint'))
+        await guess(screen, ['A', 'T'])
         await openRoundEndCard()
 
-        expect(stats().noHintWins).toBe(0)
-        expect(stats().solo.wins).toBe(1)
+        expect(stats()).toMatchObject({ flawlessWins: 0, noHintWins: 0, solo: { wins: 1 } })
       })
 
       it('credits every built-in pack the unlock map shows complete', async () => {
@@ -610,8 +606,8 @@ describe('GameScreen (solo)', () => {
     })
 
     it("plays the active player's waiting round, and switching players switches the board", async () => {
-      seedRound(savedPuzzle(), { guessedLetters: ['D'], hintRevealed: false })
-      seedRound(savedPuzzle({ phrase: 'CAT' }), { guessedLetters: ['C'], hintRevealed: false }, OTHER)
+      seedRound(savedPuzzle(), { guessedLetters: ['D'], hinted: [] })
+      seedRound(savedPuzzle({ phrase: 'CAT' }), { guessedLetters: ['C'], hinted: [] }, OTHER)
       const screen = await renderScreen()
       await settle()
       expect(revealed(screen)).toEqual(['D', '_', '_'])
@@ -626,7 +622,7 @@ describe('GameScreen (solo)', () => {
     })
 
     it('draws a puzzle, from their own picks, for a player with no round waiting when they become the active one', async () => {
-      seedRound(savedPuzzle(), { guessedLetters: ['D'], hintRevealed: false })
+      seedRound(savedPuzzle(), { guessedLetters: ['D'], hinted: [] })
       storeSettings({ selectedPackKeys: ['pack-5'], difficulty: 'hard' }, OTHER)
       await renderScreen()
       await settle()
@@ -720,7 +716,7 @@ describe('GameScreen (solo)', () => {
     // loadout even when a launch resumed straight into the game with nothing beneath it.
     it('steps back to the loadout from the corner: the keyboard down, the resume cleared, and a dismiss that keeps the round', async () => {
       const dismissKeyboard = jest.spyOn(Keyboard, 'dismiss')
-      seedRound(savedPuzzle(), { guessedLetters: ['D'], hintRevealed: false })
+      seedRound(savedPuzzle(), { guessedLetters: ['D'], hinted: [] })
       const screen = await renderScreen()
       expect(store.getState().round.activeMode).toBe('solo')
 

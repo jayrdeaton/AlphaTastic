@@ -1,5 +1,5 @@
 import { getPuzzleManifest } from '@/utils/puzzleCatalog'
-import { buildWordSearch, describeWordSearch, drawWordSearch, findSelectedWord, type GridCell, pickWordToReveal, snapWordSearchSelection, wordSearchCellAt, wordSearchEntries, type WordSearchGrid, wordSearchLines, wordSearchRulesFor } from '@/utils/wordSearch'
+import { buildWordSearch, describeWordSearch, drawWordSearch, findSelectedWord, type GridCell, pickLetterToReveal, snapWordSearchSelection, wordCells, wordSearchCellAt, wordSearchEntries, type WordSearchGrid, wordSearchLines, wordSearchRulesFor } from '@/utils/wordSearch'
 
 // A small seeded generator, so a failure names the seed that caused it.
 const seeded = (seed: number) => () => {
@@ -190,20 +190,46 @@ describe('findSelectedWord', () => {
   })
 })
 
-// Reveal Letter's word, at random (Jay, 2026-12-16), not always the next one down the list.
-describe('pickWordToReveal', () => {
+describe('wordCells', () => {
+  it('walks a word from its start to its end, any direction', () => {
+    expect(wordCells({ letters: 'CATS', start: { row: 0, col: 0 }, end: { row: 0, col: 3 } })).toEqual([0, 1, 2, 3].map((col) => ({ row: 0, col })))
+    expect(wordCells({ letters: 'DOG', start: { row: 4, col: 4 }, end: { row: 2, col: 2 } })).toEqual([
+      { row: 4, col: 4 },
+      { row: 3, col: 3 },
+      { row: 2, col: 2 }
+    ])
+  })
+})
+
+// Hint's letter (Jay, 2026-12-16): a random word not found or circled, and a letter inside it, never
+// either end (a first letter told the player where the word starts).
+describe('pickLetterToReveal', () => {
   const word = (id: string) => ({ id, answer: id, letters: id.toUpperCase(), start: { row: 0, col: 0 }, end: { row: 0, col: id.length - 1 } })
   const words = ['lion', 'tiger', 'zebra', 'panda', 'otter'].map(word)
 
   it('picks at random among the words neither found nor circled', () => {
-    expect(pickWordToReveal(words, [], [], () => 0)?.id).toBe('lion')
-    expect(pickWordToReveal(words, [], [], () => 0.999)?.id).toBe('otter')
+    expect(pickLetterToReveal(words, [], [], () => 0)?.id).toBe('lion')
+    expect(pickLetterToReveal(words, [], [], () => 0.999)?.id).toBe('otter')
     const picked = new Set<string>()
-    for (let seed = 0; seed < 50; seed++) picked.add(pickWordToReveal(words, ['lion'], ['zebra'], seeded(seed))!.id)
+    for (let seed = 0; seed < 50; seed++) picked.add(pickLetterToReveal(words, ['lion'], [{ id: 'zebra', at: 1 }], seeded(seed))!.id)
     expect([...picked].sort()).toEqual(['otter', 'panda', 'tiger'])
   })
 
+  it('circles a letter inside the word, never either end', () => {
+    expect(pickLetterToReveal(words, [], [], () => 0)).toEqual({ id: 'lion', at: 1 })
+    expect(pickLetterToReveal(words, [], [], () => 0.999)).toEqual({ id: 'otter', at: 3 })
+    const places = new Set<number>()
+    for (let seed = 0; seed < 50; seed++) places.add(pickLetterToReveal([word('tiger')], [], [], seeded(seed))!.at)
+    expect([...places].sort()).toEqual([1, 2, 3])
+  })
+
   it('has nothing to pick once every word left is circled', () => {
-    expect(pickWordToReveal(words, ['lion', 'tiger'], ['zebra', 'panda', 'otter'])).toBeNull()
+    expect(
+      pickLetterToReveal(
+        words,
+        ['lion', 'tiger'],
+        ['zebra', 'panda', 'otter'].map((id) => ({ id, at: 1 }))
+      )
+    ).toBeNull()
   })
 })

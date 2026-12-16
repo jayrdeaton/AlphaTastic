@@ -73,7 +73,7 @@ const seedPnp = (phase: PnpPhase, guessedLetters: string[] = []) => {
   store.dispatch(roundActions.setPnpWord(savedCat))
   if (phase === 'handoff') return
   store.dispatch(roundActions.startPnpPlaying())
-  store.dispatch(roundActions.savePnpProgress({ guessedLetters, hintRevealed: false }))
+  store.dispatch(roundActions.savePnpProgress({ guessedLetters, hinted: [] }))
 }
 
 // A prompt left with this typed into it, as the screen saves it on every keystroke.
@@ -229,7 +229,7 @@ describe('GameScreen - pass and play', () => {
     await guess(utils, ['C', 'Q'])
 
     expect(pnpRound().guessedLetters).toEqual([])
-    expect(utils.getByLabelText('Wrong guesses: 0 of 6')).toBeTruthy()
+    expect(utils.getByLabelText('Misses: 0 of 6')).toBeTruthy()
   })
 
   it('hands off on Next with the same board: the difficulty and pips carry through unchanged, nothing remounts', async () => {
@@ -238,7 +238,7 @@ describe('GameScreen - pass and play', () => {
 
     await fireEvent.changeText(getByTestId('pnp-answer-input'), 'CAT')
     expect(getByLabelText('Difficulty: Hard')).toBeTruthy()
-    expect(getByLabelText('Wrong guesses: 0 of 6')).toBeTruthy()
+    expect(getByLabelText('Misses: 0 of 6')).toBeTruthy()
     const boardBeforeHandoff = getByLabelText('Secret word display')
 
     await fireEvent.press(getByText('Next'))
@@ -252,7 +252,7 @@ describe('GameScreen - pass and play', () => {
     // Both read from the exact same label text, so a drift between the preview's scoring and the
     // saved word's would fail this.
     expect(getByLabelText('Difficulty: Hard')).toBeTruthy()
-    expect(getByLabelText('Wrong guesses: 0 of 6')).toBeTruthy()
+    expect(getByLabelText('Misses: 0 of 6')).toBeTruthy()
     // The same instance, not merely equal-looking output from a fresh one: this is what rules out the
     // remount that used to flicker at Hand off.
     expect(getByLabelText('Secret word display')).toBe(boardBeforeHandoff)
@@ -974,7 +974,7 @@ describe('GameScreen - pass and play', () => {
 
       expect(queryByTestId('pnp-answer-input')).toBeNull()
       expect(queryByText("Player 2's Turn")).toBeNull()
-      expect(getByLabelText('Wrong guesses: 1 of 6 (Z)')).toBeTruthy()
+      expect(getByLabelText('Misses: 1 of 6 (Z)')).toBeTruthy()
 
       await guess(utils, ['A', 'T'])
       await act(async () => {
@@ -1037,7 +1037,7 @@ describe('GameScreen - pass and play', () => {
     // passes it: the word and the phase are checked separately), and no round action produces it. So
     // the screen reads its round from a store built from that blob, under the app's own Providers.
     it('starts a new prompt for a saved hand-off whose word went missing', async () => {
-      const blob = { solo: initialRoundState.solo, pnp: { id: 4, puzzle: null, guessedLetters: [], hintRevealed: false, phase: 'handoff' }, activeMode: 'pnp' }
+      const blob = { solo: initialRoundState.solo, pnp: { id: 4, puzzle: null, guessedLetters: [], hinted: [], phase: 'handoff' }, activeMode: 'pnp' }
       const roundStore = configureStore({ reducer: { round: roundReducer, activePlayer: activePlayerReducer, playerTheme: playerThemeReducer, profiles: profilesReducer }, preloadedState: { round: sanitizeRoundState(blob) } })
       expect(roundStore.getState().round.pnp).toMatchObject({ phase: 'handoff', puzzle: null })
 
@@ -1208,7 +1208,7 @@ describe('LoadoutScreen - pass and play', () => {
 
     it('never touches the solo round left waiting', async () => {
       store.dispatch(roundActions.startSolo({ playerKey: GUEST_PLAYER_KEY, puzzle: { phrase: 'DOG', modeId: DEFAULT_MODE.id, sourceMode: 'random', packKey: 'pack-1', packLabel: 'Test Pack', puzzleId: 'puzzle-1', difficultyTier: 'easy' } }))
-      store.dispatch(roundActions.saveSoloProgress({ playerKey: GUEST_PLAYER_KEY, guessedLetters: ['D'], hintRevealed: true }))
+      store.dispatch(roundActions.saveSoloProgress({ playerKey: GUEST_PLAYER_KEY, guessedLetters: ['D', 'O'], hinted: ['O'] }))
       const solo = selectSoloRound(store.getState().round, GUEST_PLAYER_KEY)
       playOneRound()
       const utils = await renderLoadout()

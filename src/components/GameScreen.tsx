@@ -36,6 +36,7 @@ import { isRoundDecided, isRoundPlayable, toGamePayload, toSavedPuzzle } from '@
 import { getCompletedBuiltInPackKeys, getPuzzleUnlockMap, getUnlockedCountForPack, markPuzzleUnlocked } from '@/utils/unlocks'
 import { gameShell } from '@/utils/webLayout'
 
+import { type BoardHint, BoardHintProvider, HintCornerButton } from './BoardHint'
 import { Game, type LossDetails, type SolveDetails } from './Game'
 import { PnpHandoffDialog } from './PnpHandoffDialog'
 import { PnpWordPrompt } from './PnpWordPrompt'
@@ -60,7 +61,7 @@ const readPnpRound = (state: RootState): SavedRound => state.round.pnp
 // guest). Read from the store as an effect runs, so a switch made elsewhere a moment before counts.
 const isActivePlayer = (state: RootState, player: PlayerRef): boolean => playerKeyFor(state.activePlayer.profileId, state.activePlayer.seatId) === playerKeyFor(player.profileId, player.seatId)
 
-type BoardProps = Omit<ComponentProps<typeof Game>, 'initialGuessedLetters' | 'initialHintRevealed' | 'phrase' | 'mode' | 'hint' | 'packLabel' | 'difficultyTier'> & { readSaved: (state: RootState) => SavedRound; session: GameStartPayload }
+type BoardProps = Omit<ComponentProps<typeof Game>, 'initialGuessedLetters' | 'initialHinted' | 'phrase' | 'mode' | 'hint' | 'packLabel' | 'difficultyTier'> & { readSaved: (state: RootState) => SavedRound; session: GameStartPayload }
 
 // Game with the saved board it starts from, read from the store once per round: the caller keys this
 // on the round (the solo one on its player too), so a new round remounts it and reads afresh, while
@@ -68,7 +69,7 @@ type BoardProps = Omit<ComponentProps<typeof Game>, 'initialGuessedLetters' | 'i
 const SavedBoard = ({ readSaved, session, ...gameProps }: BoardProps): JSX.Element => {
   const store = useStore<RootState>()
   const [initial] = useState(() => readSaved(store.getState()))
-  return <Game {...gameProps} initialGuessedLetters={initial.guessedLetters} initialHintRevealed={initial.hintRevealed} phrase={session.phrase} mode={session.mode} hint={session.hint} packLabel={session.packLabel} difficultyTier={session.difficultyTier} />
+  return <Game {...gameProps} initialGuessedLetters={initial.guessedLetters} initialHinted={initial.hinted} phrase={session.phrase} mode={session.mode} hint={session.hint} packLabel={session.packLabel} difficultyTier={session.difficultyTier} />
 }
 
 type RoundProps = {
@@ -242,10 +243,7 @@ const SoloRound = ({ locked, onLeave, onRoundEnding, isLeaving, packTurn = false
             modeId: solvedMode && !solvedMode.hidden ? solvedMode.id : undefined,
             wrongGuesses: details.wrongGuesses,
             guessCount: details.guessCount,
-            // The same rule as the board's Hint pill (PuzzleInfoRow's hasHintContent): offered whenever
-            // there's a pack label or a hint behind it, so a win that never opened it counts.
-            hintAvailable: Boolean(solved?.hint || solved?.packLabel),
-            hintRevealed: details.hintRevealed,
+            hints: details.hints,
             completedPackKeys: getCompletedBuiltInPackKeys(unlockMap)
           },
           profileId
@@ -260,7 +258,7 @@ const SoloRound = ({ locked, onLeave, onRoundEnding, isLeaving, packTurn = false
     (details: LossDetails) => {
       onRoundEnding(true)
       if (recordTurn(playerKey, readSaved(store.getState()).id, 'loss')) return
-      showUnlockToasts(recordSoloRound({ result: 'loss', wrongGuesses: details.wrongGuesses, guessCount: details.guessCount }, profileId), profileId)
+      showUnlockToasts(recordSoloRound({ result: 'loss', wrongGuesses: details.wrongGuesses, hints: details.hints, guessCount: details.guessCount }, profileId), profileId)
     },
     [store, readSaved, playerKey, recordSoloRound, showUnlockToasts, profileId, onRoundEnding, recordTurn]
   )
@@ -467,8 +465,9 @@ const PnpRound = ({ locked, focused, promptsVisible, onLeave, onRoundEnding }: P
     },
     [store, dispatch, recordPnpRound, showUnlockToasts, onRoundEnding]
   )
-  const handleSolved = useCallback((details: SolveDetails) => handleDecided('win', details.wrongGuesses), [handleDecided])
-  const handleLost = useCallback((details: LossDetails) => handleDecided('loss', details.wrongGuesses), [handleDecided])
+  // A Hint is a miss too (Game's `hinted`), so a word solved with one isn't a flawless first game.
+  const handleSolved = useCallback((details: SolveDetails) => handleDecided('win', details.wrongGuesses + details.hints), [handleDecided])
+  const handleLost = useCallback((details: LossDetails) => handleDecided('loss', details.wrongGuesses + details.hints), [handleDecided])
 
   // Next: a blank prompt, the guesser writing it.
   const handleRoundEnd = useCallback(() => {
@@ -623,6 +622,8 @@ export const GameScreen = ({ mode, door = mode }: GameScreenProps): JSX.Element 
   // mounted after it's left, and Game's keyboard listener is on the window, so a letter typed anywhere
   // else would otherwise guess in this round.
   const locked = !focused || settingsOpen || guideCovering
+  // Hint's lightbulb, beside the cog: the board on screen hands it up (Game's useRegisterBoardHint).
+  const [boardHint, setBoardHint] = useState<BoardHint | null>(null)
 
   return (
     // This screen's own Portal host, so the result card, the fireworks, the prompt and the hand-off
@@ -633,14 +634,17 @@ export const GameScreen = ({ mode, door = mode }: GameScreenProps): JSX.Element 
             turns), or a player's own. paddingTop matches the floating corner buttons below rather
             than reserving a whole extra header row for them: the game's own top row (PuzzleInfoRow's
             pills) shares that band. */}
-        <View style={[styles.flex, gameShell, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>{mode === 'pnp' ? <PnpRound locked={locked} focused={focused} promptsVisible={focused && !settingsOpen && !guideCovering} onLeave={leave} onRoundEnding={handleRoundEnding} /> : door === 'pnp' ? <PackTurnRound locked={locked} focused={focused} onLeave={leave} onRoundEnding={handleRoundEnding} isLeaving={isLeaving} /> : <ActivePlayerSoloRound locked={locked} onLeave={leave} onRoundEnding={handleRoundEnding} isLeaving={isLeaving} />}</View>
+        <BoardHintProvider value={setBoardHint}>
+          <View style={[styles.flex, gameShell, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>{mode === 'pnp' ? <PnpRound locked={locked} focused={focused} promptsVisible={focused && !settingsOpen && !guideCovering} onLeave={leave} onRoundEnding={handleRoundEnding} /> : door === 'pnp' ? <PackTurnRound locked={locked} focused={focused} onLeave={leave} onRoundEnding={handleRoundEnding} isLeaving={isLeaving} /> : <ActivePlayerSoloRound locked={locked} onLeave={leave} onRoundEnding={handleRoundEnding} isLeaving={isLeaving} />}</View>
+        </BoardHintProvider>
 
         {/* The fleet's plain-glyph corners, in the board's own onSurface ink like marker on the board.
-            pointerEvents='box-none' lets taps in the empty middle fall through to PuzzleInfoRow's
-            pills between them. hitSlop={4} makes each a 48pt target; the pills sit 8pt from the
-            buttons' boxes, so 4pt of clearance is left (see hud's CLAUDE.md on CornerActionButtons). */}
+            pointerEvents='box-none' lets taps in the empty middle fall through. hitSlop={4} makes each a
+            48pt target (see hud's CLAUDE.md on CornerActionButtons); Hint's lightbulb sits just inside the
+            cog, 12pt apart, so 4pt of clearance is left between their targets too. */}
         <View style={[StyleSheet.absoluteFill, styles.corners]} pointerEvents='box-none'>
           <CornerActionButtons onBack={leave} onSettings={handleOpenSettings} fg={theme.colors.onSurface} insets={insets} hitSlop={4} />
+          <HintCornerButton hint={boardHint} fg={theme.colors.onSurface} insets={insets} />
         </View>
 
         <SettingsDialog visible={settingsOpen} onDismiss={handleDismissSettings} />

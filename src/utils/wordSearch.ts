@@ -224,11 +224,26 @@ const selectionLetters = (grid: string[][], start: GridCell, end: GridCell): str
   return letters
 }
 
-// Reveal Letter's word: one not found and not circled yet, picked at random (Jay, 2026-12-16: not
-// always the next one down the list). Null once every word left is circled.
-export const pickWordToReveal = (words: readonly PlacedWord[], foundIds: readonly string[], revealed: readonly string[], rng: Rng = Math.random): PlacedWord | null => {
-  const open = words.filter((word) => !foundIds.includes(word.id) && !revealed.includes(word.id))
-  return open.length > 0 ? pickFrom(open, rng) : null
+// A word's cells, from its start to its end.
+export const wordCells = (word: Pick<PlacedWord, 'start' | 'end' | 'letters'>): GridCell[] => {
+  const rowStep = Math.sign(word.end.row - word.start.row)
+  const colStep = Math.sign(word.end.col - word.start.col)
+  return Array.from({ length: word.letters.length }, (_cell, at) => ({ row: word.start.row + rowStep * at, col: word.start.col + colStep * at }))
+}
+
+// A letter Hint has circled: the word's id and the letter's place along it from its start.
+export type RevealedLetter = { id: string; at: number }
+
+// Hint's letter (Jay, 2026-12-16): a word neither found nor circled yet, picked at random, and a letter
+// inside it, never either end, since a drag can start from either and an end would say where the word is.
+// It says one cell the word passes through, not where it starts or which way it runs. Words are 4 letters
+// at least (wordSearchEntries), so there are always two inside to pick from. Null once every word left
+// is circled.
+export const pickLetterToReveal = (words: readonly PlacedWord[], foundIds: readonly string[], revealed: readonly RevealedLetter[], rng: Rng = Math.random): RevealedLetter | null => {
+  const open = words.filter((word) => !foundIds.includes(word.id) && !revealed.some(({ id }) => id === word.id))
+  if (open.length === 0) return null
+  const word = pickFrom(open, rng)
+  return { id: word.id, at: 1 + Math.floor(rng() * (word.letters.length - 2)) }
 }
 
 // The unfound word a selection spells, read from either end. It's matched by its letters, not where the

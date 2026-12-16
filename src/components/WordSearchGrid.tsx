@@ -13,7 +13,7 @@ export type WordSearchGridProps = {
   board: Pick<Board, 'size' | 'grid'>
   cellSize: number
   found: readonly FoundWord[]
-  // The first letters Reveal Letter has circled, of words not found yet.
+  // The letters Hint has circled, one inside each of the words not found yet.
   rings?: readonly GridCell[]
   disabled: boolean
   onSelect: (start: GridCell, end: GridCell) => void

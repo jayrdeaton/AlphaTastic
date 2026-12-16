@@ -3,14 +3,20 @@ import { FeedbackPressProvider } from '@rific/feedback-press'
 import { BURST_LIFETIME_MS, MAX_BURST_INTERVAL_MS } from '@tastic/sprites/fireworks'
 import { act, cleanup, fireEvent, render as rtlRender } from '@testing-library/react-native'
 import * as haptics from 'expo-haptics'
-import { type ReactElement, type ReactNode, useEffect } from 'react'
+import { type ReactElement, type ReactNode, useEffect, useState } from 'react'
 import { Platform, StyleSheet, Text } from 'react-native'
 import * as RNPaper from 'react-native-paper'
 import { PaperProvider } from 'react-native-paper'
 
+import { type BoardHint, BoardHintProvider, HintCornerButton } from '@/components/BoardHint'
 import { Game, WIN_DIALOG_DELAY_MS } from '@/components/Game'
 import type { GameMode } from '@/types/gameModes'
 
+// Hint's letter, pinned to the picker's first choice (CAT's C).
+jest.mock('@/utils/hangmanHint', () => {
+  const actual = jest.requireActual<typeof import('@/utils/hangmanHint')>('@/utils/hangmanHint')
+  return { pickHintLetter: (phrase: string, guessed: string[]) => actual.pickHintLetter(phrase, guessed, () => 0) }
+})
 jest.mock('expo-haptics', () => ({
   AndroidHaptics: { Clock_Tick: 'clock-tick', Confirm: 'confirm', Context_Click: 'context-click', Gesture_End: 'gesture-end', Gesture_Start: 'gesture-start', Keyboard_Press: 'keyboard-press', Keyboard_Release: 'keyboard-release', Keyboard_Tap: 'keyboard-tap', Long_Press: 'long-press', Reject: 'reject', Segment_Frequent_Tick: 'segment-frequent-tick', Segment_Tick: 'segment-tick', Text_Handle_Move: 'text-handle-move', Toggle_Off: 'toggle-off', Toggle_On: 'toggle-on', Virtual_Key: 'virtual-key', Virtual_Key_Release: 'virtual-key-release' },
   selectionAsync: jest.fn(),
@@ -34,9 +40,22 @@ const mockNotificationAsync = jest.mocked(haptics.notificationAsync)
 // PaperProvider's PortalHost mounts near its own root (same reasoning Providers.tsx gives for
 // hoisting the real app's Haptic above Theme), so RoundEndDialog's Portal-rendered buttons only
 // see FeedbackPressProvider's context if it's an ancestor of PaperProvider.
+// The board hands its Hint up to the screen's corners (BoardHint); this draws the lightbulb the way
+// GameScreen does.
+const HintHost = ({ children }: { children: ReactNode }) => {
+  const [hint, setHint] = useState<BoardHint | null>(null)
+  return (
+    <BoardHintProvider value={setHint}>
+      {children}
+      <HintCornerButton hint={hint} fg='black' insets={{ top: 0, right: 0 }} />
+    </BoardHintProvider>
+  )
+}
 const Wrapper = ({ children }: { children: ReactNode }) => (
   <FeedbackPressProvider paper={RNPaper}>
-    <PaperProvider>{children}</PaperProvider>
+    <PaperProvider>
+      <HintHost>{children}</HintHost>
+    </PaperProvider>
   </FeedbackPressProvider>
 )
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: Wrapper })
@@ -167,6 +186,8 @@ type Root = Awaited<ReturnType<typeof render>>['root']
 const guessLetter = async (getByText: GetByText, letter: string) => {
   await fireEvent.press(getByText(letter))
 }
+// The word as shown, a blank for each letter still hidden.
+const revealedLetters = (screen: Pick<Awaited<ReturnType<typeof render>>, 'getByLabelText'>): string[] => screen.getByLabelText('Secret word display').props.children[0].props.letters
 
 // Letters render joined by non-breaking spaces, not regular ones (see Game.tsx's guessWords) - a
 // plain ' '.join equivalent here would silently never match the rendered text.
@@ -202,7 +223,7 @@ describe('Game', () => {
 
     const display = getByLabelText('Secret word display')
     expect(display.props.children[0].props.letters).toEqual(['_', '_', '_'])
-    expect(getByLabelText(/Wrong guesses: 0/)).toBeTruthy()
+    expect(getByLabelText(/Misses: 0/)).toBeTruthy()
   })
 
   it('reveals a correctly guessed letter without incrementing wrong guesses', async () => {
@@ -212,17 +233,17 @@ describe('Game', () => {
 
     const display = getByLabelText('Secret word display')
     expect(display.props.children[0].props.letters).toEqual(['_', 'A', '_'])
-    expect(getByLabelText(/Wrong guesses: 0/)).toBeTruthy()
+    expect(getByLabelText(/Misses: 0/)).toBeTruthy()
   })
 
   it('increments wrong guesses by one for a wrong letter, and ignores a repeated wrong guess', async () => {
     const { getByLabelText, getByText } = await render(<Game phrase='CAT' onStop={jest.fn()} />)
 
     await guessLetter(getByText, 'Q')
-    expect(getByLabelText(/Wrong guesses: 1/)).toBeTruthy()
+    expect(getByLabelText(/Misses: 1/)).toBeTruthy()
 
     await guessLetter(getByText, 'Q')
-    expect(getByLabelText(/Wrong guesses: 1/)).toBeTruthy()
+    expect(getByLabelText(/Misses: 1/)).toBeTruthy()
   })
 
   it('gives a wrong guess a distinct error haptic, not the same feedback a correct guess gets', async () => {
@@ -290,7 +311,7 @@ describe('Game', () => {
     await guessLetter(getByText, 'W')
 
     expect(onLost).toHaveBeenCalledTimes(1)
-    expect(onLost).toHaveBeenCalledWith({ wrongGuesses: 2, guessCount: 2 })
+    expect(onLost).toHaveBeenCalledWith({ wrongGuesses: 2, hints: 0, guessCount: 2 })
   })
 
   it('triggers a win once every letter has been guessed, starting the celebration immediately but holding RoundEndDialog back for WIN_DIALOG_DELAY_MS, and calls onStop when dismissed', async () => {
@@ -303,7 +324,7 @@ describe('Game', () => {
     await guessLetter(getByText, 'A')
     await guessLetter(getByText, 'T')
 
-    expect(onSolved).toHaveBeenCalledWith({ wrongGuesses: 0, hintRevealed: false, guessCount: 3 })
+    expect(onSolved).toHaveBeenCalledWith({ wrongGuesses: 0, hints: 0, guessCount: 3 })
     // The celebration starts the instant the round is won...
     const [fireworksView] = root!.queryAll(isFireworksView)
     expect(fireworksView).toBeTruthy()
@@ -432,85 +453,80 @@ describe('Game', () => {
     expect(queryByText(/unlocked in Animals/)).toBeNull()
   })
 
-  it('reports the wrong-guess count and hint-revealed state to onSolved', async () => {
-    const onSolved = jest.fn()
-    const { getByText } = await render(<Game phrase='CAT' onStop={jest.fn()} onSolved={onSolved} hint='A furry pet' />)
+  // Hint (Jay, 2026-12-16): a letter at random for one miss.
+  describe('Hint', () => {
+    it('fills in a letter of the word for one miss, marked as a Hint', async () => {
+      const screen = await render(<Game phrase='CAT' onStop={jest.fn()} />)
 
-    await guessLetter(getByText, 'Q')
-    await fireEvent.press(getByText('Hint'))
-    await guessLetter(getByText, 'C')
-    await guessLetter(getByText, 'A')
-    await guessLetter(getByText, 'T')
+      await fireEvent.press(screen.getByLabelText('Hint'))
 
-    expect(onSolved).toHaveBeenCalledWith({ wrongGuesses: 1, hintRevealed: true, guessCount: 4 })
+      expect(revealedLetters(screen)).toEqual(['C', '_', '_'])
+      expect(screen.getByLabelText('Misses: 1 of 6 (Hint)')).toBeTruthy()
+    })
+
+    it('reports the wrong guesses, the Hints and the letters guessed to onSolved', async () => {
+      const onSolved = jest.fn()
+      const { getByText, getByLabelText } = await render(<Game phrase='CAT' onStop={jest.fn()} onSolved={onSolved} />)
+
+      await guessLetter(getByText, 'Q')
+      await fireEvent.press(getByLabelText('Hint'))
+      await guessLetter(getByText, 'A')
+      await guessLetter(getByText, 'T')
+
+      expect(onSolved).toHaveBeenCalledWith({ wrongGuesses: 1, hints: 1, guessCount: 3 })
+    })
+
+    it('can solve the word itself', async () => {
+      const onSolved = jest.fn()
+      const { getByText, getByLabelText } = await render(<Game phrase='CAT' onStop={jest.fn()} onSolved={onSolved} />)
+
+      await guessLetter(getByText, 'A')
+      await guessLetter(getByText, 'T')
+      await fireEvent.press(getByLabelText('Hint'))
+
+      expect(onSolved).toHaveBeenCalledWith({ wrongGuesses: 0, hints: 1, guessCount: 2 })
+    })
+
+    // It can never lose the round: with one miss left it's off.
+    it('turns off with one miss left, and a press then does nothing', async () => {
+      const onLost = jest.fn()
+      const screen = await render(<Game phrase='CAT' onStop={jest.fn()} onLost={onLost} mode={shortMode} />)
+
+      await fireEvent.press(screen.getByLabelText('Hint'))
+      expect(screen.getByLabelText('Hint').props.accessibilityState).toMatchObject({ disabled: true })
+
+      await fireEvent.press(screen.getByLabelText('Hint'))
+      expect(revealedLetters(screen)).toEqual(['C', '_', '_'])
+      expect(screen.getByLabelText('Misses: 1 of 2 (Hint)')).toBeTruthy()
+      expect(onLost).not.toHaveBeenCalled()
+    })
+
+    it('counts toward the misses that lose the round', async () => {
+      const onLost = jest.fn()
+      const screen = await render(<Game phrase='CAT' onStop={jest.fn()} onLost={onLost} mode={shortMode} />)
+
+      await fireEvent.press(screen.getByLabelText('Hint'))
+      await guessLetter(screen.getByText, 'Q')
+
+      expect(onLost).toHaveBeenCalledWith({ wrongGuesses: 1, hints: 1, guessCount: 1 })
+    })
+
+    it('does nothing while the board is locked', async () => {
+      const screen = await render(<Game phrase='CAT' onStop={jest.fn()} locked />)
+
+      await fireEvent.press(screen.getByLabelText('Hint'))
+
+      expect(revealedLetters(screen)).toEqual(['_', '_', '_'])
+    })
   })
 
-  it('hides the hint behind a reveal button until pressed, and omits both when no hint is provided', async () => {
-    const { getByText, queryByText, rerender } = await render(<Game phrase='CAT' onStop={jest.fn()} hint='A furry pet' />)
+  it('shows the pack, any clue and the difficulty from the start, as the theme', async () => {
+    const { getByTestId, getByLabelText, getByText } = await render(<Game phrase='CAT' onStop={jest.fn()} hint='Wikipedia category' packLabel='Theme Superheroes' difficultyTier='easy' />)
 
-    expect(queryByText('A furry pet')).toBeNull()
-
-    await fireEvent.press(getByText('Hint'))
-    expect(getByText('A furry pet')).toBeTruthy()
-
-    await rerender(<Game phrase='CAT' onStop={jest.fn()} />)
-
-    expect(queryByText('Hint')).toBeNull()
-    expect(queryByText('A furry pet')).toBeNull()
-  })
-
-  it('shows the difficulty badge immediately, side by side with the hint reveal control', async () => {
-    const { getByText, getByLabelText } = await render(<Game phrase='CAT' onStop={jest.fn()} hint='Drama · 1994' packLabel='Movies' difficultyTier='hard' />)
-
-    expect(getByText('Hard')).toBeTruthy()
-    expect(getByLabelText('Difficulty: Hard')).toBeTruthy()
-    expect(getByText('Hint')).toBeTruthy()
-  })
-
-  it('does not count peeking at the always-visible difficulty badge as revealing the hint', async () => {
-    const onSolved = jest.fn()
-    const { getByText } = await render(<Game phrase='CAT' onStop={jest.fn()} onSolved={onSolved} hint='Drama · 1994' packLabel='Movies' difficultyTier='hard' />)
-
-    // Difficulty is visible without any reveal action - glancing at it isn't "using a hint" for
-    // achievement purposes (see achievements.ts's no_hints achievement), unlike pressing "Hint".
-    await guessLetter(getByText, 'C')
-    await guessLetter(getByText, 'A')
-    await guessLetter(getByText, 'T')
-
-    expect(onSolved).toHaveBeenCalledWith({ wrongGuesses: 0, hintRevealed: false, guessCount: 3 })
-  })
-
-  it('reveals the pack and hint together as their own pill, splitting a "<Group> <Specific>" pack label on "|"', async () => {
-    const { getByText, queryByText, getByLabelText } = await render(<Game phrase='CAT' onStop={jest.fn()} hint='Wikipedia category' packLabel='Theme Superheroes' difficultyTier='easy' />)
-
-    expect(queryByText(/Theme/)).toBeNull()
-
-    await fireEvent.press(getByText('Hint'))
-
-    expect(getByText('Theme | Superheroes  |  Wikipedia category')).toBeTruthy()
+    expect(getByTestId('puzzle-theme')).toHaveTextContent('Theme | Superheroes · Wikipedia category')
     expect(getByLabelText('Theme | Superheroes. Wikipedia category')).toBeTruthy()
-  })
-
-  it('fills the hint pill with tertiary and draws its label in onTertiary, so the text never sits tertiary-on-surface', async () => {
-    const { getByText } = await render(<Game phrase='CAT' onStop={jest.fn()} hint='A furry pet' />)
-
-    const label = getByText('Hint')
-    const labelColor = StyleSheet.flatten(label.props.style).color
-    // tertiary is derived from the player's chosen accent, and at the pale end of that range
-    // (yellows especially) tertiary text on the surface washes out. onTertiary is the palette's
-    // guaranteed-legible partner for a tertiary fill, so the two must not be the same color here.
-    const pill = label.parent!.parent!
-    const pillBackground = StyleSheet.flatten(pill.props.style).backgroundColor
-    expect(pillBackground).toBeTruthy()
-    expect(labelColor).toBeTruthy()
-    expect(labelColor).not.toBe(pillBackground)
-  })
-
-  it('reveals just the difficulty badge when there is no pack label or derived hint to go with it', async () => {
-    const { getByText, queryByText } = await render(<Game phrase='CAT' onStop={jest.fn()} difficultyTier='easy' />)
-
+    expect(getByLabelText('Difficulty: Easy')).toBeTruthy()
     expect(getByText('Easy')).toBeTruthy()
-    expect(queryByText('Hint')).toBeNull()
   })
 
   it('leaves a word that comfortably fits at its full size, and stretches the row so its own letters can never drive the measurement', async () => {
@@ -633,7 +649,7 @@ describe('Game', () => {
 
     const displayBefore = getByLabelText('Secret word display')
     expect(displayBefore.props.children[0].props.letters).toEqual(['C', '_', '_'])
-    expect(getByLabelText('Wrong guesses: 1 of 3 (Q)')).toBeTruthy()
+    expect(getByLabelText('Misses: 1 of 3 (Q)')).toBeTruthy()
     // hasVisual defaults true, and the letter display uses the smaller of the two font sizes
     // reserved for it (see Game.tsx's WORD_FONT_SIZE) while there's still room for artwork.
     expect(displayBefore.props.children[0].props.fontSize).toBe(42)
@@ -645,7 +661,7 @@ describe('Game', () => {
 
     const displayAfter = getByLabelText('Secret word display')
     expect(displayAfter.props.children[0].props.letters).toEqual(['C', '_', '_'])
-    expect(getByLabelText('Wrong guesses: 1 of 3 (Q)')).toBeTruthy()
+    expect(getByLabelText('Misses: 1 of 3 (Q)')).toBeTruthy()
     // The new mode has hasVisual: false, which enlarges the letter display to fill the space
     // artwork would have used (see Game.tsx's WORD_FONT_SIZE_LARGE) - reflected the instant the
     // mode prop changes, with no further interaction needed.
@@ -768,7 +784,7 @@ describe('Game physical keyboard (web)', () => {
     await pressKey({ key: 't', altKey: true })
 
     expect(revealedLetters(getByLabelText)).toEqual(['_', '_', '_'])
-    expect(getByLabelText(/Wrong guesses: 0/)).toBeTruthy()
+    expect(getByLabelText(/Misses: 0/)).toBeTruthy()
   })
 
   it('ignores letter keys while locked (GameScreen locks Game behind Settings and while unfocused)', async () => {
@@ -778,6 +794,6 @@ describe('Game physical keyboard (web)', () => {
     await pressKey({ key: 'z' })
 
     expect(revealedLetters(getByLabelText)).toEqual(['_', '_', '_'])
-    expect(getByLabelText(/Wrong guesses: 0/)).toBeTruthy()
+    expect(getByLabelText(/Misses: 0/)).toBeTruthy()
   })
 })

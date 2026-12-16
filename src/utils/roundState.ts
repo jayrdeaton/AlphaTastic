@@ -19,21 +19,24 @@ export const toGamePayload = (puzzle: SavedPuzzle): GameStartPayload => {
 
 export const countWrongGuesses = (phrase: string, guessedLetters: string[]): number => guessedLetters.filter((letter) => !phrase.includes(letter)).length
 
+// A round's misses: its wrong letters and its Hints, each of which costs one (Jay, 2026-12-16).
+export const countMisses = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted'>): number => (round.puzzle ? countWrongGuesses(round.puzzle.phrase, round.guessedLetters) : 0) + round.hinted.length
+
 // Whether a saved round already ended: every letter found, or the art's mistake limit reached. A
 // decided round was recorded the moment it ended (see GameScreen), so it never counts again.
-export const isRoundDecided = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters'>): boolean => {
+export const isRoundDecided = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted'>): boolean => {
   const { puzzle, guessedLetters } = round
   if (!puzzle) return false
-  if (countWrongGuesses(puzzle.phrase, guessedLetters) >= findMode(puzzle.modeId).maxMistakes) return true
+  if (countMisses(round) >= findMode(puzzle.modeId).maxMistakes) return true
   return puzzle.phrase.split('').every((c) => c === ' ' || guessedLetters.includes(c))
 }
 
 // A round that would have to be abandoned (and counted as a loss) to start a different puzzle: it has
 // a guess on it and hasn't ended. A fresh round or one already decided costs nothing to leave.
-export const hasUnfinishedGuesses = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters'>): boolean => round.puzzle !== null && round.guessedLetters.length > 0 && !isRoundDecided(round)
+export const hasUnfinishedGuesses = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted'>): boolean => round.puzzle !== null && round.guessedLetters.length > 0 && !isRoundDecided(round)
 
 // A round worth going back to from the loadout: a word on the board that hasn't ended yet.
-export const isRoundPlayable = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters'>): boolean => round.puzzle !== null && !isRoundDecided(round)
+export const isRoundPlayable = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted'>): boolean => round.puzzle !== null && !isRoundDecided(round)
 
 // What a Pass & Play player leaving the table would take with them (see roundSlice's
 // removePnpPlayer), for the loadout to confirm first: their standing this session, and the word on the
@@ -57,8 +60,12 @@ const isSavedPuzzle = (value: unknown): value is SavedPuzzle => isRecord(value) 
 const sanitizeRound = (value: unknown): SavedRound | null => {
   if (!isRecord(value) || typeof value.id !== 'number' || !Number.isFinite(value.id)) return null
   if (value.puzzle !== null && !isSavedPuzzle(value.puzzle)) return null
-  if (!isLetterList(value.guessedLetters) || typeof value.hintRevealed !== 'boolean') return null
-  return { id: value.id, puzzle: value.puzzle, guessedLetters: value.guessedLetters, hintRevealed: value.hintRevealed }
+  // Hint's letters are guessed letters of the word (a round saved before Hint cost a miss has none, and
+  // is dropped).
+  if (!isLetterList(value.guessedLetters) || !isLetterList(value.hinted)) return null
+  const { guessedLetters, hinted } = value
+  if (!hinted.every((letter) => guessedLetters.includes(letter) && (value.puzzle as SavedPuzzle | null)?.phrase.includes(letter))) return null
+  return { id: value.id, puzzle: value.puzzle, guessedLetters, hinted }
 }
 
 // Each player's solo round that passes, under a key a player could have, a guest seat's only while its

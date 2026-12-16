@@ -1,5 +1,5 @@
 import { Provider } from '@rific/auto-paper'
-import { fireEvent, render, within } from '@testing-library/react-native'
+import { render, within } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 
 import { PuzzleInfoRow } from '@/components/PuzzleInfoRow'
@@ -30,118 +30,95 @@ const contrastRatio = (hexA: string, hexB: string): number => {
   return (l1 + 0.05) / (l2 + 0.05)
 }
 
-// Rendered through @rific/auto-paper's real Provider (not a hand-built PaperProvider theme) -
-// easy/medium/hard now read straight off theme.colors.{success,warning,danger} for the pill's own
-// fill and theme.colors.on{Success,Warning,Danger} for its text (see useDifficultyColors), which
-// only exist on a theme useComputedTheme actually produced. The pill is a solid vibrant fill now
-// (not an outline on the page's own surface - see PuzzleInfoRow's own comment on why), so the
-// contrast that actually matters is fill vs its own text, not either one against SURFACE.
-const renderDifficultyPill = async (tier: 'easy' | 'medium' | 'hard', dark: boolean) => {
+// The difficulty is a caption under the theme, led by a dot in its color so it reads at a glance (Jay,
+// 2026-12-16). Rendered through @rific/auto-paper's real Provider: easy, medium and hard read the
+// theme's success, warning and danger, which only exist on a theme it computed.
+const renderDifficulty = async (tier: 'easy' | 'medium' | 'hard', dark: boolean) => {
   const utils = await render(
     <Provider statusBar={false} initialValue={{ appearance: dark ? 'dark' : 'light' }}>
-      <PuzzleInfoRow difficultyTier={tier} hintRevealed={false} onRevealHint={jest.fn()} />
+      <PuzzleInfoRow difficultyTier={tier} packLabel='Movies' />
     </Provider>
   )
-  const pill = utils.getByLabelText(`Difficulty: ${tier[0].toUpperCase()}${tier.slice(1)}`)
   const label = utils.getByText(tier[0].toUpperCase() + tier.slice(1))
-  return { fill: StyleSheet.flatten(pill.props.style).backgroundColor as string, text: StyleSheet.flatten(label.props.style).color as string }
+  return { dot: StyleSheet.flatten(utils.getByTestId('difficulty-dot').props.style).backgroundColor as string, text: StyleSheet.flatten(label.props.style).color as string, utils }
 }
 
-describe('PuzzleInfoRow difficulty badge contrast - driven through the component by the real theme', () => {
-  // easy/medium/hard map onto success/warning/danger, which are fixed (not seed-derived - see
-  // useComputedTheme.ts's SEMANTIC_BASE_COLORS), so there's no longer an accent color to sweep
-  // across: just light and dark mode.
+describe('PuzzleInfoRow difficulty caption', () => {
+  it('reads the difficulty after the dot, to a screen reader too', async () => {
+    const { utils } = await renderDifficulty('medium', false)
+
+    expect(utils.getByLabelText('Difficulty: Medium')).toBeTruthy()
+    expect(utils.getByText('Medium')).toBeTruthy()
+  })
+
   for (const dark of [false, true]) {
-    for (const tier of ['easy', 'medium', 'hard'] as const) {
-      it(`keeps ${tier}'s badge text at WCAG AA contrast (>= 4.5:1) against its own fill in ${dark ? 'dark' : 'light'} mode`, async () => {
-        const { fill, text } = await renderDifficultyPill(tier, dark)
-        const ratio = contrastRatio(fill, text)
-        expect(ratio).toBeGreaterThanOrEqual(4.5)
-      })
-    }
+    it(`keeps the caption's text at WCAG AA contrast (>= 4.5:1) on the board in ${dark ? 'dark' : 'light'} mode`, async () => {
+      const { text } = await renderDifficulty('hard', dark)
+      // The board's base is the surface in light appearance, and darker than it in dark.
+      expect(contrastRatio(text, dark ? '#000000' : '#FFFFFF')).toBeGreaterThanOrEqual(4.5)
+    })
   }
 
-  it('keeps the semantic hue recognizable as green/amber/red', async () => {
-    const easy = await renderDifficultyPill('easy', false)
-    const hard = await renderDifficultyPill('hard', false)
+  it('keeps the dot recognizable as green, amber or red', async () => {
+    const [er, eg, eb] = toRgb((await renderDifficulty('easy', false)).dot)
+    const [mr, mg, mb] = toRgb((await renderDifficulty('medium', false)).dot)
+    const [hr, hg, hb] = toRgb((await renderDifficulty('hard', false)).dot)
 
-    // Green: G channel clearly dominant. Red: R channel clearly dominant.
-    const [er, eg, eb] = toRgb(easy.fill)
-    const [hr, hg, hb] = toRgb(hard.fill)
     expect(eg).toBeGreaterThan(er)
     expect(eg).toBeGreaterThan(eb)
+    expect(mr).toBeGreaterThan(mb)
+    expect(mg).toBeGreaterThan(mb)
     expect(hr).toBeGreaterThan(hg)
     expect(hr).toBeGreaterThan(hb)
   })
 })
 
-// The room the row takes with its Hint open, held from the start so opening it never moves the board
-// below (Jay, 2026-12-15). Layout itself isn't run under Jest, so these pin what the room is made of.
-describe('PuzzleInfoRow hint room', () => {
+// The theme: the pack and any clue, shown from the start, on the left beside the back arrow (Jay,
+// 2026-12-16). Layout itself isn't run under Jest, so these pin what the row and its room are made of.
+describe('PuzzleInfoRow theme', () => {
   const renderRow = (props: Partial<Parameters<typeof PuzzleInfoRow>[0]> = {}) =>
     render(
       <Provider statusBar={false}>
-        <PuzzleInfoRow difficultyTier='medium' packLabel='Theme Superheroes' hint='Comics' hintRevealed={false} onRevealHint={jest.fn()} {...props} />
+        <PuzzleInfoRow difficultyTier='medium' packLabel='Theme Superheroes' hint='Comics' {...props} />
       </Provider>
     )
 
-  it("lays out this board's pills with the Hint open, out of sight and out of a screen reader's way", async () => {
+  it('shows the pack and clue together, read as two sentences, sitting at the left', async () => {
     const screen = await renderRow()
 
-    const room = screen.getByTestId('hint-room', { includeHiddenElements: true })
-    expect(StyleSheet.flatten(room.props.style).opacity).toBe(0)
-    expect(within(room).getByText('Theme | Superheroes  |  Comics', { includeHiddenElements: true })).toBeTruthy()
-    expect(within(room).getByText('Medium', { includeHiddenElements: true })).toBeTruthy()
-    // The default queries, as a screen reader, find only the row itself.
-    expect(screen.queryByTestId('hint-room')).toBeNull()
-    expect(screen.queryByText('Theme | Superheroes  |  Comics')).toBeNull()
-    expect(screen.getByText('Hint')).toBeTruthy()
-  })
-
-  it('holds the same room once the Hint is opened', async () => {
-    const onRevealHint = jest.fn()
-    const screen = await renderRow({ onRevealHint })
-    await fireEvent.press(screen.getByText('Hint'))
-    expect(onRevealHint).toHaveBeenCalledTimes(1)
-
-    await screen.rerender(
-      <Provider statusBar={false}>
-        <PuzzleInfoRow difficultyTier='medium' packLabel='Theme Superheroes' hint='Comics' hintRevealed onRevealHint={onRevealHint} />
-      </Provider>
-    )
-
-    expect(screen.getAllByText('Theme | Superheroes  |  Comics')).toHaveLength(1)
-    expect(within(screen.getByTestId('hint-room', { includeHiddenElements: true })).getAllByText('Theme | Superheroes  |  Comics', { includeHiddenElements: true })).toHaveLength(1)
-  })
-
-  // The puzzle games' theme (Jay, 2026-12-16): with nothing to call when pressed, the pill is open from
-  // the start, read as the pack and clue, with no Hint to press.
-  it('shows the theme open, not as a button, without onRevealHint', async () => {
-    const screen = await render(
-      <Provider statusBar={false}>
-        <PuzzleInfoRow difficultyTier='medium' packLabel='Theme Superheroes' hint='Comics' />
-      </Provider>
-    )
-
     const theme = screen.getByTestId('puzzle-theme')
-    expect(theme.props.accessibilityLabel).toBe('Theme | Superheroes. Comics')
-    expect(theme.props.accessibilityRole).toBeUndefined()
-    expect(screen.getByText('Theme | Superheroes  |  Comics')).toBeTruthy()
-    expect(screen.queryByText('Hint')).toBeNull()
-    expect(screen.queryByLabelText('Show hint')).toBeNull()
+    expect(theme).toHaveTextContent('Theme | Superheroes · Comics')
+    expect(screen.getByLabelText('Theme | Superheroes. Comics')).toBeTruthy()
+    expect(StyleSheet.flatten(theme.parent!.props.style).alignItems).toBe('flex-start')
   })
 
-  it('holds room for every board in reserveFor, the tallest deciding the band', async () => {
+  it('shows the pack alone when there is no clue, and nothing at all with neither nor a difficulty', async () => {
+    expect((await renderRow({ hint: undefined })).getByTestId('puzzle-theme')).toHaveTextContent('Theme | Superheroes')
+    const empty = await renderRow({ packLabel: undefined, hint: undefined, difficultyTier: undefined })
+    expect(empty.queryByTestId('hint-room', { includeHiddenElements: true })).toBeNull()
+  })
+
+  it("holds the tallest theme's room out of sight and out of a screen reader's way", async () => {
     const screen = await renderRow({
       reserveFor: [
         { difficultyTier: 'easy', hint: 'Short' },
-        { difficultyTier: 'hard', hint: 'A much longer clue that wraps onto a second line' }
+        { difficultyTier: 'hard', hint: 'A much longer clue that wraps' }
       ]
     })
 
-    const room = within(screen.getByTestId('hint-room', { includeHiddenElements: true }))
-    expect(room.getByText('Theme | Superheroes  |  Short', { includeHiddenElements: true })).toBeTruthy()
-    expect(room.getByText('Theme | Superheroes  |  A much longer clue that wraps onto a second line', { includeHiddenElements: true })).toBeTruthy()
-    expect(room.queryByText('Theme | Superheroes  |  Comics', { includeHiddenElements: true })).toBeNull()
+    const room = screen.getByTestId('hint-room', { includeHiddenElements: true })
+    expect(StyleSheet.flatten(room.props.style).opacity).toBe(0)
+    expect(within(room).getByText('Theme | Superheroes · Short', { includeHiddenElements: true })).toBeTruthy()
+    expect(within(room).getByText('Theme | Superheroes · A much longer clue that wraps', { includeHiddenElements: true })).toBeTruthy()
+    // The default queries, as a screen reader, find only the row itself.
+    expect(screen.queryByTestId('hint-room')).toBeNull()
+    expect(screen.getAllByTestId('puzzle-theme')).toHaveLength(1)
+  })
+
+  it('never offers a Hint of its own: that is the lightbulb by the cog', async () => {
+    const screen = await renderRow()
+
+    expect(screen.queryByText('Hint')).toBeNull()
+    expect(screen.queryByLabelText('Hint')).toBeNull()
   })
 })

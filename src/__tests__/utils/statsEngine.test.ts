@@ -4,8 +4,8 @@ import { createDefaultProfileStats, createDefaultStats, DEFAULT_STATS } from '@/
 
 const DAY = new Date(2026, 9, 15, 12)
 
-const win = (overrides: Partial<Extract<SoloRound, { result: 'win' }>> = {}): SoloRound => ({ result: 'win', modeId: 'classic', wrongGuesses: 1, guessCount: 5, hintAvailable: false, hintRevealed: false, completedPackKeys: [], ...overrides })
-const loss = (overrides: Partial<Extract<SoloRound, { result: 'loss' }>> = {}): SoloRound => ({ result: 'loss', wrongGuesses: 6, guessCount: 8, ...overrides })
+const win = (overrides: Partial<Extract<SoloRound, { result: 'win' }>> = {}): SoloRound => ({ result: 'win', modeId: 'classic', wrongGuesses: 1, guessCount: 5, hints: 0, completedPackKeys: [], ...overrides })
+const loss = (overrides: Partial<Extract<SoloRound, { result: 'loss' }>> = {}): SoloRound => ({ result: 'loss', wrongGuesses: 6, guessCount: 8, hints: 0, ...overrides })
 // The guest's rounds (no profile), so only the device bucket moves: what every test below reads.
 const solo = (prev: StatsState, round: SoloRound, now = DAY) => applySoloRound(prev, round, null, now)
 const pnp = (prev: StatsState, result: 'win' | 'loss', wrongGuesses: number, now = DAY, players: Partial<Pick<PnpRoundOutcome, 'guesserProfileId' | 'writerProfileId'>> = {}) => applyPnpRound(prev, { result, wrongGuesses, guesserProfileId: null, writerProfileId: null, ...players }, now)
@@ -29,15 +29,20 @@ describe('applySoloRound', () => {
     expect(next).toMatchObject({ lettersGuessed: 11, lettersCorrect: 8 })
   })
 
-  it('counts a flawless win only with no wrong guess', () => {
+  // A Hint costs a miss (2026-12-16), so a win with one isn't flawless.
+  it('counts a flawless win only with no miss, a wrong guess or a Hint', () => {
     expect(solo(createDefaultStats(), win({ wrongGuesses: 0 })).flawlessWins).toBe(1)
     expect(solo(createDefaultStats(), win({ wrongGuesses: 1 })).flawlessWins).toBe(0)
+    expect(solo(createDefaultStats(), win({ wrongGuesses: 0, hints: 1 })).flawlessWins).toBe(0)
   })
 
-  it("counts a no-hint win only when a hint was there to reveal and wasn't", () => {
-    expect(solo(createDefaultStats(), win({ hintAvailable: true, hintRevealed: false })).noHintWins).toBe(1)
-    expect(solo(createDefaultStats(), win({ hintAvailable: true, hintRevealed: true })).noHintWins).toBe(0)
-    expect(solo(createDefaultStats(), win({ hintAvailable: false })).noHintWins).toBe(0)
+  it('counts a no-hint win whenever the win used no Hint', () => {
+    expect(solo(createDefaultStats(), win({ hints: 0 })).noHintWins).toBe(1)
+    expect(solo(createDefaultStats(), win({ hints: 2 })).noHintWins).toBe(0)
+  })
+
+  it('takes a first round won with a Hint as not flawless', () => {
+    expect(solo(createDefaultStats(), win({ wrongGuesses: 0, hints: 1 }))).toMatchObject({ firstGameResult: 'win', firstGameFlawless: false })
   })
 
   it('collects each mode won once, and ignores a win with no counted mode', () => {
@@ -58,7 +63,7 @@ describe('applySoloRound', () => {
   })
 
   it('leaves the win-only counters alone on a loss', () => {
-    const before = solo(createDefaultStats(), win({ wrongGuesses: 0, hintAvailable: true, modeId: 'classic', completedPackKeys: ['movies'] }))
+    const before = solo(createDefaultStats(), win({ wrongGuesses: 0, modeId: 'classic', completedPackKeys: ['movies'] }))
     const after = solo(before, loss())
 
     expect(after).toMatchObject({ flawlessWins: 1, noHintWins: 1, wonModeIds: ['classic'], completedPackKeys: ['movies'] })

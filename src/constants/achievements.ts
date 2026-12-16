@@ -41,7 +41,7 @@ export const ACHIEVEMENT_CATALOG: AchievementDefinition[] = [
   {
     id: 'flawless_debut',
     title: "Beginner's Luck",
-    description: 'Solve the very first puzzle you play without a wrong guess.',
+    description: 'Solve the very first puzzle you play without a miss.',
     tier: 'gold',
     icon: 'star-circle',
     isUnlocked: (stats) => stats.firstGameFlawless
@@ -73,7 +73,7 @@ export const ACHIEVEMENT_CATALOG: AchievementDefinition[] = [
   ...tieredFamily<StatsState>({
     id: 'flawless',
     titles: { bronze: 'Flawless Victory', silver: 'Spotless', gold: 'Perfectionist' },
-    description: (n) => (n === 1 ? 'Solve a puzzle without a single wrong guess.' : `Solve ${n} puzzles without a single wrong guess.`),
+    description: (n) => (n === 1 ? 'Solve a puzzle without a single miss.' : `Solve ${n} puzzles without a single miss.`),
     icon: 'shield-check-outline',
     thresholds: { bronze: 1, silver: 10, gold: 50 },
     value: (stats) => stats.flawlessWins
@@ -81,7 +81,7 @@ export const ACHIEVEMENT_CATALOG: AchievementDefinition[] = [
   ...tieredFamily<StatsState>({
     id: 'no_hints_needed',
     titles: { bronze: 'No Hints Needed', silver: 'Self-Reliant', gold: 'Mind Reader' },
-    description: (n) => (n === 1 ? 'Solve a puzzle without revealing its hint.' : `Solve ${n} puzzles without revealing their hints.`),
+    description: (n) => (n === 1 ? 'Solve a puzzle without a hint.' : `Solve ${n} puzzles without a hint.`),
     icon: 'lightbulb-off-outline',
     thresholds: { bronze: 1, silver: 25, gold: 100 },
     value: (stats) => stats.noHintWins

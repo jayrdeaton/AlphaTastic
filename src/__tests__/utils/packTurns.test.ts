@@ -14,7 +14,7 @@ const CAT: SavedPuzzle = { phrase: 'CAT', modeId: 'classic', sourceMode: 'random
 
 const state = () => store.getState()
 const startSolo = (playerKey: string) => store.dispatch(roundActions.startSolo({ playerKey, puzzle: CAT }))
-const guessAll = (playerKey: string, guessedLetters = ['C', 'A', 'T']) => store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hintRevealed: false }))
+const guessAll = (playerKey: string, guessedLetters = ['C', 'A', 'T']) => store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [] }))
 const countTurn = (playerKey: string) => store.dispatch(roundActions.recordPackTurn({ playerKey, roundId: state().round.solo[playerKey].id, result: 'win' }))
 
 // Alice and Bob at the table, on the packs.

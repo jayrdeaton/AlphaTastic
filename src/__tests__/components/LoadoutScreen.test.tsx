@@ -72,7 +72,7 @@ const GAME_HREF = { pathname: '/play/[game]', params: { game: 'hangman', mode: '
 // abandon records. Everything is the guest's unless a test says otherwise.
 const soloRound = (playerKey = GUEST_PLAYER_KEY) => selectSoloRound(store.getState().round, playerKey)
 const stats = () => store.getState().achievements.stats
-const saveGuesses = (guessedLetters: string[], playerKey = GUEST_PLAYER_KEY) => store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hintRevealed: false }))
+const saveGuesses = (guessedLetters: string[], playerKey = GUEST_PLAYER_KEY) => store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [] }))
 
 // A solo round as the game screen leaves it: a DOG puzzle on the Classic art (six mistakes), with
 // whatever guesses are already on the board.
@@ -279,7 +279,7 @@ describe('LoadoutScreen (Single Player)', () => {
       expect(config).toMatchObject({ sourceMode: 'random', difficulty: 'hard', mode: lettersMode })
       expect(packKeys).toEqual(MANIFEST.map((item) => item.key))
       // A draw over more than one pack keeps drawing from the selection on Next.
-      expect(soloRound()).toMatchObject({ id: 1, guessedLetters: [], hintRevealed: false, puzzle: { modeId: 'letters', sourceMode: 'random', difficultyTier: 'hard', packScope: 'selection' } })
+      expect(soloRound()).toMatchObject({ id: 1, guessedLetters: [], hinted: [], puzzle: { modeId: 'letters', sourceMode: 'random', difficultyTier: 'hard', packScope: 'selection' } })
       expect(mockRouter.push).toHaveBeenCalledTimes(1)
       expect(mockRouter.push).toHaveBeenCalledWith(GAME_HREF)
     })

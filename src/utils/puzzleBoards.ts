@@ -4,7 +4,7 @@ import type { CryptogramBoard, CryptogramGuesses } from './cryptogram'
 import type { JumblePuzzle, JumbleRound, JumbleSlots, JumbleTile } from './jumble'
 import { isGuestSeatKey, isPlayerKey, type PlayerKey } from './players'
 import type { PuzzleDifficultyTier } from './puzzleCatalog'
-import type { FoundWord, GridCell, PlacedWord, WordSearchBoard } from './wordSearch'
+import type { FoundWord, GridCell, PlacedWord, RevealedLetter, WordSearchBoard } from './wordSearch'
 
 // The puzzle games' saved boards (Jay, 2026-12-03: a puzzle started and left, or the app closed on it,
 // is picked back up, as Hangman's round is). Each player has one waiting puzzle per game, kept in the
@@ -12,8 +12,8 @@ import type { FoundWord, GridCell, PlacedWord, WordSearchBoard } from './wordSea
 
 // Where each game's puzzle stands. Jumble's slots and locked letters are the answer on the board's
 // (`index`); Cryptogram's are every code letter's.
-// Word Search's `revealed` are the words Reveal Letter has circled the first letter of, in order.
-export type WordSearchProgress = { board: WordSearchBoard; found: FoundWord[]; revealed: string[] }
+// Word Search's `revealed` are the letters Hint has circled, a word's and its place along it, in order.
+export type WordSearchProgress = { board: WordSearchBoard; found: FoundWord[]; revealed: RevealedLetter[] }
 export type JumbleProgress = { round: JumbleRound; index: number; slots: JumbleSlots; locked: number[] }
 export type CryptogramProgress = { board: CryptogramBoard; guesses: CryptogramGuesses; locked: string[] }
 export type PuzzleProgressByGame = { [WORD_SEARCH_GAME_ID]: WordSearchProgress; [JUMBLE_GAME_ID]: JumbleProgress; [CRYPTOGRAM_GAME_ID]: CryptogramProgress }
@@ -26,7 +26,7 @@ export type SavedPuzzleBoard<G extends PuzzleGameId = PuzzleGameId> = {
   options: Record<string, string>
   // The solve's time so far, only while the board was in front of the player (PuzzleStopwatch).
   elapsedMs: number
-  // Reveal Letter presses.
+  // Hint presses.
   hints: number
   progress: PuzzleProgressByGame[G]
 }
@@ -107,8 +107,16 @@ const sanitizeWordSearch = (value: Record<string, unknown>): WordSearchProgress 
     kept.push({ id: item.id, start: cell(item.start), end: cell(item.end) })
   }
   if (!isUnique(kept.map((item) => item.id)) || kept.length >= placed.length) return null
-  if (!isStringList(revealed) || !isUnique(revealed) || !revealed.every((id) => ids.includes(id))) return null
-  return { board: { size, grid: grid.map((row: string[]) => [...row]), words: placed, packKey, packLabel }, found: kept, revealed: [...revealed] }
+  if (!Array.isArray(revealed)) return null
+  const circled: RevealedLetter[] = []
+  for (const item of revealed) {
+    const word = isRecord(item) && isString(item.id) ? placed.find(({ id }) => id === item.id) : undefined
+    // A letter inside its word, never either end (pickLetterToReveal).
+    if (!word || !isCount(item.at) || item.at < 1 || item.at > word.letters.length - 2) return null
+    circled.push({ id: word.id, at: item.at })
+  }
+  if (!isUnique(circled.map(({ id }) => id))) return null
+  return { board: { size, grid: grid.map((row: string[]) => [...row]), words: placed, packKey, packLabel }, found: kept, revealed: circled }
 }
 
 const sanitizeJumblePuzzle = (value: unknown): JumblePuzzle | null => {

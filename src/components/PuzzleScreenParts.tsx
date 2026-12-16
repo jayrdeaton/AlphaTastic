@@ -14,6 +14,7 @@ import { safeBack } from '@/utils/navigation'
 import { createPlayClock, type PlayClock } from '@/utils/playClock'
 import { gameShell } from '@/utils/webLayout'
 
+import { type BoardHint, HintCornerButton } from './BoardHint'
 import { PuzzleInfoRow, type PuzzleInfoRowProps } from './PuzzleInfoRow'
 import { ReadableAccent } from './ReadableAccent'
 
@@ -133,26 +134,34 @@ export const PuzzleTurnClock = ({ durationMs, running, onTimeUp, remainingRef }:
   )
 }
 
+// How the top pill's Hint reaches a board that keeps its own state (Jumble's and Cryptogram's): the
+// board hands its reveal up through a ref (useImperativeHandle).
+export type PuzzleHintHandle = { reveal: () => void }
+
 // The band the pills sit in under the corners (PuzzleInfoRow's hintSlot: 15 above, at least 38 tall, 4
-// below), held open when there are no pills, so every board starts at the same place. A theme whose clue
-// wraps makes the band taller (PuzzleInfoRow's room).
+// below), held open when there's nothing in it, so every board starts at the same place. A theme whose
+// pack name or clue wraps makes the band taller (PuzzleInfoRow's room).
 export const PUZZLE_TOP_HEIGHT = 57
 
-type PuzzleBoardFrameProps = Partial<Pick<PuzzleInfoRowProps, 'difficultyTier' | 'packLabel' | 'hint' | 'reserveFor'>> & { children: ReactNode }
+// `onHint` is Hint's press (left out in a Pass & Play turn, where there's no Hint), `hintDisabled` while
+// there's nothing left to reveal, and `hintAccessibilityHint` what a press does in that game.
+type PuzzleBoardFrameProps = Partial<Pick<PuzzleInfoRowProps, 'difficultyTier' | 'packLabel' | 'hint' | 'reserveFor'>> & { onHint?: () => void; hintDisabled?: boolean; hintAccessibilityHint?: string; children: ReactNode }
 
 // A puzzle game's board, framed as Hangman's is (Jay, 2026-11-19): the back arrow and the Settings cog in
-// the corners, and between them Hangman's pills, the answer's difficulty and the puzzle's theme (its pack
-// and any clue), in place of a title and a New puzzle button. The theme is open from the start and never
-// counted (Jay, 2026-12-16): in these games the hint is Reveal Letter, on the board. Back goes to the
+// the corners, Hint's lightbulb beside the cog (BoardHint), and Hangman's header: the puzzle's theme (its
+// pack and any clue, the difficulty as a caption under them), in place of a title and a New puzzle
+// button. Hint reveals a letter on the board, counted (Jay, 2026-12-16), and is left out in a Pass & Play
+// turn (no onHint). Back goes to the
 // setup screen, the puzzle saved as it stands (Ready picks it back up, New Puzzle there abandons it). The
 // board sits in the game's column; the corners are the screen's, as on Hangman's board.
-export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, reserveFor, children }: PuzzleBoardFrameProps): JSX.Element => {
+export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, reserveFor, onHint, hintDisabled, hintAccessibilityHint, children }: PuzzleBoardFrameProps): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const guideCovering = useGuideCovering()
   const openSettings = useCallback(() => setSettingsOpen(true), [])
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
+  const boardHint: BoardHint | null = onHint ? { onHint, disabled: hintDisabled ?? false, accessibilityHint: hintAccessibilityHint } : null
   return (
     <BoardCoveredContext.Provider value={settingsOpen || guideCovering}>
       <View style={styles.screen}>
@@ -164,6 +173,7 @@ export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, reserveFor, 
         </View>
         <View style={[StyleSheet.absoluteFill, styles.corners]} pointerEvents='box-none'>
           <CornerActionButtons onBack={safeBack} onSettings={openSettings} fg={theme.colors.onSurface} insets={insets} hitSlop={4} />
+          <HintCornerButton hint={boardHint} fg={theme.colors.onSurface} insets={insets} />
         </View>
         <SettingsDialog visible={settingsOpen} onDismiss={closeSettings} />
       </View>

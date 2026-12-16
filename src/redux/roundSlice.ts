@@ -47,7 +47,8 @@ export type SavedRound = {
   id: number
   puzzle: SavedPuzzle | null
   guessedLetters: string[]
-  hintRevealed: boolean
+  // The letters Hint revealed, each costing a miss (Jay, 2026-12-16), in guessedLetters too.
+  hinted: string[]
 }
 
 // `draft` is the word and hint being typed while composing, kept so leaving the prompt (or the app)
@@ -76,11 +77,11 @@ export type RoundState = {
   puzzleBoards: PuzzleBoards
 }
 
-export type RoundProgress = { guessedLetters: string[]; hintRevealed: boolean }
+export type RoundProgress = { guessedLetters: string[]; hinted: string[] }
 
 type PlayerPayload<T> = PayloadAction<{ playerKey: PlayerKey } & T>
 
-const emptyRound = (id: number): SavedRound => ({ id, puzzle: null, guessedLetters: [], hintRevealed: false })
+const emptyRound = (id: number): SavedRound => ({ id, puzzle: null, guessedLetters: [], hinted: [] })
 
 // What a player with no solo round saved reads: one constant, so a selector reading it doesn't hand
 // its component a new object every time.
@@ -125,7 +126,7 @@ const openPrompt = (pnp: PnpRound): void => {
   pnp.id += 1
   pnp.puzzle = null
   pnp.guessedLetters = []
-  pnp.hintRevealed = false
+  pnp.hinted = []
   pnp.phase = 'authoring'
   delete pnp.draft
   pnp.session.guesserId = pickFairGuesser(pnp.session, pnp.session.writerId)
@@ -170,7 +171,7 @@ const roundSlice = createSlice({
       const slot = state.solo[action.payload.playerKey]
       if (!slot) return
       slot.guessedLetters = action.payload.guessedLetters
-      slot.hintRevealed = action.payload.hintRevealed
+      slot.hinted = action.payload.hinted
     },
     // A forgotten profile's waiting rounds, Hangman's and every puzzle game's, or a guest seat's once the
     // seat has left the table (see usePlayerData's forgetPlayer and forgetGuestSeat).
@@ -292,7 +293,7 @@ const roundSlice = createSlice({
       delete state.pnp.draft
       state.pnp.puzzle = action.payload
       state.pnp.guessedLetters = []
-      state.pnp.hintRevealed = false
+      state.pnp.hinted = []
       state.pnp.phase = 'handoff'
     },
     startPnpPlaying: (state) => {
@@ -300,7 +301,7 @@ const roundSlice = createSlice({
     },
     savePnpProgress: (state, action: PayloadAction<RoundProgress>) => {
       state.pnp.guessedLetters = action.payload.guessedLetters
-      state.pnp.hintRevealed = action.payload.hintRevealed
+      state.pnp.hinted = action.payload.hinted
     },
     // The round on the board just ended: one more word for its guesser, and one more solved on a win.
     // Counted once per round id, so its end being reported again (the round resumed after a relaunch

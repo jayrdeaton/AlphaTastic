@@ -37,8 +37,8 @@ const PERSIST = { version: 3, rehydrated: true }
 // A fresh table is one seat; these rounds are a table of two, writing.
 const TWO_SEATS = { ...createDefaultPnpSession(), players: [...createDefaultPnpSession().players, { id: 'p2', name: 'Player 2', profileId: null }], guesserId: 'p2', source: 'write' as const }
 const validRound: RoundState = {
-  solo: { [GUEST_PLAYER_KEY]: { id: 2, puzzle: { phrase: 'HELLO WORLD', modeId: 'robot', sourceMode: 'random', packKey: 'phrases' }, guessedLetters: ['H', 'Z'], hintRevealed: true } },
-  pnp: { id: 5, puzzle: { phrase: 'CAT', modeId: 'classic', sourceMode: 'custom' }, guessedLetters: [], hintRevealed: false, phase: 'handoff', session: TWO_SEATS },
+  solo: { [GUEST_PLAYER_KEY]: { id: 2, puzzle: { phrase: 'HELLO WORLD', modeId: 'robot', sourceMode: 'random', packKey: 'phrases' }, guessedLetters: ['H', 'Z', 'L'], hinted: ['L'] } },
+  pnp: { id: 5, puzzle: { phrase: 'CAT', modeId: 'classic', sourceMode: 'custom' }, guessedLetters: [], hinted: [], phase: 'handoff', session: TWO_SEATS },
   activeMode: 'solo',
   activeDoor: 'solo',
   puzzleSessions: {},
@@ -215,7 +215,7 @@ describe("the round slice's migrate", () => {
   })
 
   it('sanitizes a corrupt stored round slot by slot, keeping its _persist', async () => {
-    const corrupt = { solo: { [GUEST_PLAYER_KEY]: { id: 'two', puzzle: null, guessedLetters: [], hintRevealed: false } }, pnp: validRound.pnp, activeMode: 'menu', _persist: PERSIST }
+    const corrupt = { solo: { [GUEST_PLAYER_KEY]: { id: 'two', puzzle: null, guessedLetters: [], hinted: [] } }, pnp: validRound.pnp, activeMode: 'menu', _persist: PERSIST }
 
     await expect(migrateRound(corrupt)).resolves.toEqual({ solo: {}, pnp: validRound.pnp, activeMode: null, activeDoor: null, puzzleSessions: {}, puzzleBoards: {}, _persist: PERSIST })
   })

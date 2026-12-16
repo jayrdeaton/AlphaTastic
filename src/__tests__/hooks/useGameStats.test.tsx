@@ -20,7 +20,7 @@ const mockClearAllPuzzleUnlocks = jest.mocked(clearAllPuzzleUnlocks)
 
 const REHYDRATE = 'persist/REHYDRATE'
 const record = (played: number, wins: number) => ({ played, wins, losses: played - wins, draws: 0 })
-const FLAWLESS_WIN: SoloRound = { result: 'win', modeId: 'classic', wrongGuesses: 0, guessCount: 3, hintAvailable: true, hintRevealed: false, completedPackKeys: [] }
+const FLAWLESS_WIN: SoloRound = { result: 'win', modeId: 'classic', wrongGuesses: 0, guessCount: 3, hints: 0, completedPackKeys: [] }
 
 // A real store with just the achievements slice, optionally seeded the way redux-persist rehydrates
 // it on launch (the payload keyed by slice name), so the slice's validator and migration run.
@@ -116,12 +116,12 @@ describe('GameStatsProvider', () => {
   it('returns nothing for a round that crosses no new threshold', async () => {
     const { result } = await renderGameStats()
     await act(async () => {
-      result.current.recordSoloRound({ result: 'loss', wrongGuesses: 6, guessCount: 6 }, null)
+      result.current.recordSoloRound({ result: 'loss', wrongGuesses: 6, guessCount: 6, hints: 0 }, null)
     })
 
     let unlocked: { id: string }[] = []
     await act(async () => {
-      unlocked = result.current.recordSoloRound({ result: 'loss', wrongGuesses: 6, guessCount: 6 }, null)
+      unlocked = result.current.recordSoloRound({ result: 'loss', wrongGuesses: 6, guessCount: 6, hints: 0 }, null)
     })
 
     expect(unlocked).toEqual([])
@@ -200,7 +200,7 @@ describe('GameStatsProvider', () => {
     const before = result.current
 
     await act(async () => {
-      result.current.recordSoloRound({ result: 'win', wrongGuesses: 1, guessCount: 4, hintAvailable: false, hintRevealed: false, completedPackKeys: [] }, null)
+      result.current.recordSoloRound({ result: 'win', wrongGuesses: 1, guessCount: 4, hints: 0, completedPackKeys: [] }, null)
       result.current.recordPnpRound({ result: 'win', wrongGuesses: 0, guesserProfileId: 'profile-a', writerProfileId: null })
     })
 

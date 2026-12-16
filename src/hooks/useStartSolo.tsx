@@ -59,12 +59,12 @@ export const useStartSolo = (): { requestStart: (payload: GameStartPayload, call
     if (!pending) return
     const { owner } = pending
     const solo = selectSoloRound(store.getState().round, owner.key)
-    const { puzzle, guessedLetters } = solo
+    const { puzzle, guessedLetters, hinted } = solo
     if (puzzle && hasUnfinishedGuesses(solo)) {
       // An abandon has no round-end card, so anything it unlocks (the first puzzle played, a day
       // streak rung) gets the fleet's achievement toast instead, the same as a new custom pack's,
       // naming the owner when they're a profile.
-      showUnlockToasts(recordSoloRound({ result: 'loss', wrongGuesses: countWrongGuesses(puzzle.phrase, guessedLetters), guessCount: guessedLetters.length }, owner.profileId), owner.profileId)
+      showUnlockToasts(recordSoloRound({ result: 'loss', wrongGuesses: countWrongGuesses(puzzle.phrase, guessedLetters), hints: hinted.length, guessCount: guessedLetters.length - hinted.length }, owner.profileId), owner.profileId)
     }
     setPending(null)
     start(pending.payload, pending.callbacks, owner)

@@ -62,6 +62,8 @@ export const GuideGuess = (): JSX.Element => {
 }
 
 // Hangman: the drawing finished, over its six pips (Game's pipRow).
+// One of the misses a Hint, in the Hint's color, as the board fills its dot.
+const HINT_PIP = 3
 export const GuideMisses = (): JSX.Element => {
   const { colors } = useTheme()
   const height = useArtHeight() - 20
@@ -70,7 +72,7 @@ export const GuideMisses = (): JSX.Element => {
       <HangmanPreview width={height} height={height} />
       <View style={styles.row}>
         {Array.from({ length: PIPS }, (_, i) => (
-          <View key={i} style={[styles.pip, { backgroundColor: colors.secondary }]} />
+          <View key={i} style={[styles.pip, { backgroundColor: i === HINT_PIP ? colors.tertiary : colors.secondary }]} />
         ))}
       </View>
     </Art>
@@ -117,12 +119,13 @@ export const GuideScramble = (): JSX.Element => (
   </Art>
 )
 
-// Jumble: an answer with one letter, not the first, fixed by Reveal Letter (JumbleScreen's fixed slot;
-// it picks the place at random), over the button.
+// Jumble: the Hint pill at the top, as on the board (PuzzleInfoRow's, in the tertiary), over an answer
+// with one letter, not the first, fixed by it (JumbleScreen's fixed slot; it picks the place at random).
 export const GuideHelp = (): JSX.Element => {
   const { colors } = useTheme()
   return (
     <Art gap={10}>
+      <Icon source='lightbulb-outline' size={28} color={colors.onSurface} />
       <View style={styles.row}>
         {[...'  O '].map((letter, i) =>
           letter === ' ' ? (
@@ -133,12 +136,6 @@ export const GuideHelp = (): JSX.Element => {
             </View>
           )
         )}
-      </View>
-      <View style={[styles.pill, styles.button, { borderColor: colors.outline }]}>
-        <Icon source='format-letter-case' size={18} color={colors.primary} />
-        <Text variant='labelLarge' style={{ color: colors.primary }}>
-          Reveal Letter
-        </Text>
       </View>
     </Art>
   )
@@ -191,12 +188,10 @@ export const GuidePlayers = (): JSX.Element => {
 const styles = StyleSheet.create({
   art: { alignItems: 'center', justifyContent: 'center' },
   blank: { borderBottomWidth: 2.5, height: CELL + 4, width: CELL },
-  button: { borderWidth: 1, paddingVertical: 8 },
   direction: { alignItems: 'center', justifyContent: 'center' },
   directions: { flexDirection: 'row' },
   faded: { opacity: 0.4 },
   key: { alignItems: 'center', borderRadius: 6, height: KEY, justifyContent: 'center', width: KEY },
-  pill: { alignItems: 'center', borderRadius: 20, flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingVertical: 6 },
   pip: { borderRadius: 6, height: 12, width: 12 },
   player: { alignItems: 'center', borderRadius: PLAYER / 2, height: PLAYER, justifyContent: 'center', width: PLAYER },
   players: { alignItems: 'center', flexDirection: 'row', gap: 12 },

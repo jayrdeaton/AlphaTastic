@@ -2,7 +2,7 @@ import { useAutoPaperTheme } from '@rific/auto-paper'
 import { Button, Pressable } from '@rific/feedback-press'
 import { WELL_SHADOW } from '@tastic/hud/chrome'
 import { useIsFocused } from 'expo-router'
-import { JSX, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { JSX, memo, type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -21,7 +21,7 @@ import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
 import { turnDurationMs } from '@/utils/puzzleOptions'
 
 import type { PuzzleTurnProps } from './PuzzlePnpRound'
-import { formatClock, formatElapsed, PuzzleBoardFrame, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleBoardCovered } from './PuzzleScreenParts'
+import { formatClock, formatElapsed, PuzzleBoardFrame, type PuzzleHintHandle, PuzzleSolvedCelebration, PuzzleStopwatch, PuzzleTurnClock, PuzzleUnavailable, usePuzzleBoardCovered } from './PuzzleScreenParts'
 import { SketchGlyph } from './SketchGlyph'
 
 const COLUMN_MAX_WIDTH = 480
@@ -65,15 +65,16 @@ const AnswerSlot = memo(({ index, letter, state, size, disabled, onPress }: Slot
 })
 AnswerSlot.displayName = 'AnswerSlot'
 
-// The letters placed on an answer and the ones Reveal Letter fixed there, for the saved puzzle.
+// The letters placed on an answer and the ones Hint fixed there, for the saved puzzle.
 type WordProgress = { slots: JumbleSlots; locked: number[] }
 
-// `canReveal` is false in a Pass & Play turn: revealing letter after letter would win the race.
-// `initial` is the answer as it was left, on a saved puzzle picked back up.
-type JumbleBoardProps = { puzzle: JumblePuzzle; initial?: WordProgress; frozen: boolean; canReveal: boolean; onSolved: () => void; onHint: () => void; onProgress?: (progress: WordProgress) => void }
+// `initial` is the answer as it was left, on a saved puzzle picked back up. `ref` hands the top pill's
+// Hint its reveal (PuzzleHintHandle); it's off in a Pass & Play turn, where revealing letter after letter
+// would win the race.
+type JumbleBoardProps = { puzzle: JumblePuzzle; initial?: WordProgress; frozen: boolean; onSolved: () => void; onHint: () => void; onProgress?: (progress: WordProgress) => void; ref?: Ref<PuzzleHintHandle> }
 
 // One scrambled answer. Keyed on the word, so each starts clean (or as it was left).
-const JumbleBoard = ({ puzzle, initial, frozen, canReveal, onSolved, onHint, onProgress }: JumbleBoardProps): JSX.Element => {
+const JumbleBoard = ({ puzzle, initial, frozen, onSolved, onHint, onProgress, ref }: JumbleBoardProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
   const focused = useIsFocused()
@@ -125,12 +126,14 @@ const JumbleBoard = ({ puzzle, initial, frozen, canReveal, onSolved, onHint, onP
   usePhysicalKeys(focused && !covered && !disabled, handleLetter, handleBackspace)
 
   const handleHint = () => {
+    if (disabled) return
     const reveal = revealJumbleLetter(puzzle, slots)
     if (!reveal) return
     onHint()
     setLocked((current) => [...current, reveal.index])
     commit(reveal.slots)
   }
+  useImperativeHandle(ref, () => ({ reveal: handleHint }))
 
   const letterAt = (index: number) => puzzle.tiles.find((tile) => tile.id === slots[index])?.letter ?? null
   const slotState = (index: number): SlotState => {
@@ -162,11 +165,6 @@ const JumbleBoard = ({ puzzle, initial, frozen, canReveal, onSolved, onHint, onP
       </Text>
       <View style={styles.pool}>{puzzle.tiles.map((tile) => (slots.includes(tile.id) ? <View key={tile.id} style={{ width: size, height: size }} /> : <PoolTile key={tile.id} id={tile.id} letter={tile.letter} size={size} disabled={disabled} onPress={handleTile} />))}</View>
       <View style={styles.actions}>
-        {canReveal ? (
-          <Button mode='outlined' icon='format-letter-case' onPress={handleHint} disabled={disabled}>
-            Reveal Letter
-          </Button>
-        ) : null}
         <Button mode='outlined' icon='backspace-outline' onPress={() => setSlots(clearJumbleSlots(slots, locked))} disabled={disabled || slots.every((slot, i) => slot === null || locked.includes(i))}>
           Clear
         </Button>
@@ -274,6 +272,9 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     hintsRef.current += 1
     setHints((count) => count + 1)
   }, [])
+  // The top pill's Hint, which the answer on the board carries out.
+  const boardRef = useRef<PuzzleHintHandle>(null)
+  const revealLetter = useCallback(() => boardRef.current?.reveal(), [])
   const handleProgress = useCallback((progress: WordProgress) => setWord({ index, ...progress }), [index])
 
   // Kept as it's played, until it's solved. An answer just unscrambled is saved as the next one, untouched,
@@ -289,9 +290,9 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
   }, [slot, game, round, index, advancing, word, total, hints, elapsedMs, stopwatch])
   const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
 
-  // Every answer's pills, so the theme's room is the tallest clue's for the whole round and the board
+  // Every answer's theme, so the header holds the tallest one's room for the whole round and the board
   // never moves from one answer to the next (PuzzleInfoRow's reserveFor).
-  const hintRoom = useMemo(() => round?.puzzles.map(({ difficultyTier, hint }) => ({ difficultyTier, hint })), [round])
+  const themes = useMemo(() => round?.puzzles.map(({ difficultyTier, hint }) => ({ difficultyTier, hint })), [round])
   const message = useMemo(() => {
     const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
     return `You unscrambled all ${total}${help} in ${formatElapsed(elapsedMs ?? 0)}.`
@@ -301,13 +302,13 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
 
   const puzzle = round.puzzles[index]
   return (
-    <PuzzleBoardFrame difficultyTier={puzzle.difficultyTier} packLabel={round.packLabel} hint={puzzle.hint} reserveFor={hintRoom}>
+    <PuzzleBoardFrame difficultyTier={puzzle.difficultyTier} packLabel={round.packLabel} hint={puzzle.hint} reserveFor={themes} onHint={turn ? undefined : revealLetter} hintDisabled={advancing || elapsedMs !== null} hintAccessibilityHint='Puts one right letter in place'>
       <View style={[styles.body, { paddingBottom: insets.bottom + GUTTER }]}>
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
         <Text testID='jumble-progress' variant='labelLarge' style={[styles.centerText, { color: colors.onSurfaceVariant }]}>
           Answer {index + 1} of {total}
         </Text>
-        <JumbleBoard key={`${game.id}:${index}`} puzzle={puzzle} initial={resumedWord?.index === index && game.id === saved?.id ? resumedWord : undefined} frozen={advancing || elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} onProgress={turn ? undefined : handleProgress} />
+        <JumbleBoard key={`${game.id}:${index}`} ref={turn ? undefined : boardRef} puzzle={puzzle} initial={resumedWord?.index === index && game.id === saved?.id ? resumedWord : undefined} frozen={advancing || elapsedMs !== null || turnOver} onSolved={handleSolved} onHint={handleHint} onProgress={turn ? undefined : handleProgress} />
       </View>
       <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} onStop={keepTime} />
       {elapsedMs !== null ? <PuzzleSolvedCelebration message={message} onNext={newRound} /> : null}

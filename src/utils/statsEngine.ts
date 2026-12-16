@@ -13,8 +13,8 @@ export type SoloRound =
       modeId?: string
       wrongGuesses: number
       guessCount: number
-      hintAvailable: boolean
-      hintRevealed: boolean
+      // Hints taken, each revealing a letter for a miss (Jay, 2026-12-16).
+      hints: number
       // Every built-in pack the winner has fully unlocked right now (see getCompletedBuiltInPackKeys,
       // over the winner's own unlocked puzzles), so a pack finished through a backup import is credited
       // on the next win too.
@@ -23,6 +23,7 @@ export type SoloRound =
   | {
       result: 'loss'
       wrongGuesses: number
+      hints: number
       guessCount: number
     }
 
@@ -58,7 +59,8 @@ const bumpSolo =
   (round: SoloRound, now: Date) =>
   <T extends ProfileStats>(prev: T): T => {
     const won = round.result === 'win'
-    const flawless = won && round.wrongGuesses === 0
+    // No miss at all: a Hint costs one, so a win with one isn't flawless.
+    const flawless = won && round.wrongGuesses === 0 && round.hints === 0
     return {
       ...prev,
       solo: applyResult(prev.solo, round.result),
@@ -68,7 +70,7 @@ const bumpSolo =
       ...(round.result === 'win'
         ? {
             flawlessWins: flawless ? prev.flawlessWins + 1 : prev.flawlessWins,
-            noHintWins: round.hintAvailable && !round.hintRevealed ? prev.noHintWins + 1 : prev.noHintWins,
+            noHintWins: round.hints === 0 ? prev.noHintWins + 1 : prev.noHintWins,
             wonModeIds: round.modeId ? union(prev.wonModeIds, [round.modeId]) : prev.wonModeIds,
             completedPackKeys: union(prev.completedPackKeys, round.completedPackKeys)
           }

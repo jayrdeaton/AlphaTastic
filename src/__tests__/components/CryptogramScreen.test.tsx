@@ -80,16 +80,17 @@ describe('CryptogramScreen', () => {
     expect(jest.mocked(drawCryptogram).mock.calls[0][1]).toEqual({ length: 'medium', headStart: '5', timer: '180' })
   })
 
-  // Hangman's pills (Jay, 2026-11-19): the answer's difficulty, and its theme, the pack and clue, open
-  // from the start and never counted (Jay, 2026-12-16: Reveal Letter is the hint here).
-  it('shows the coded answer and the given letter, with the pack and clue open', async () => {
+  // Hangman's header (Jay, 2026-12-16): Hint, a lightbulb by the cog, solves a code letter; the
+  // theme, the pack and clue, is at the top with the difficulty under it, never counted (Jay, 2026-12-16).
+  it('shows the coded answer and the given letter, with the pack and clue at the top', async () => {
     const screen = await renderScreen()
 
     expect(screen.getByLabelText('Code letter K, written as R')).toBeTruthy()
     expect(screen.getByLabelText('Code letter L, empty')).toBeTruthy()
     expect(screen.getByLabelText('Difficulty: Medium')).toBeTruthy()
+    expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack · An animal')
     expect(screen.getByLabelText('Test Pack. An animal')).toBeTruthy()
-    expect(screen.queryByLabelText('Show hint')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Hint' })).toBeTruthy()
   })
 
   it('writes into the selected code letter and moves to the next open one', async () => {
@@ -133,9 +134,9 @@ describe('CryptogramScreen', () => {
     const screen = await renderScreen()
     jest.useFakeTimers()
 
-    await fireEvent.press(screen.getByText('Reveal Letter'))
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     expect(screen.getByLabelText('Code letter L, written as E')).toBeTruthy()
-    await fireEvent.press(screen.getByText('Reveal Letter'))
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await typeLetters(screen, 'FOX')
     expect(mockHaptics.win).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('fireworks')).toBeTruthy()
@@ -167,17 +168,17 @@ describe('CryptogramScreen', () => {
   it('counts the hint that cracks the code', async () => {
     const screen = await renderScreen()
 
-    for (let press = 0; press < 5; press += 1) await fireEvent.press(screen.getByText('Reveal Letter'))
+    for (let press = 0; press < 5; press += 1) await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
 
     expect(store.getState().puzzleStats.device.cryptogram).toMatchObject({ solved: 1, hints: 5 })
   })
 
   // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per code word cracked.
   describe('a Pass & Play turn', () => {
-    it('ends early once the whole code is cracked, scoring every word, with no Reveal Letter', async () => {
+    it('ends early once the whole code is cracked, scoring every word, with no Hint', async () => {
       const onEnd = jest.fn()
       const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
-      expect(screen.queryByText('Reveal Letter')).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Hint' })).toBeNull()
 
       await typeLetters(screen, 'EDFOX')
 
