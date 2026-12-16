@@ -1,0 +1,70 @@
+{
+  "font": "../assets/fonts/AlphaSketch-Bold.otf",
+  "out": "screenshots",
+  "raw": "screenshots/raw",
+  "devices": ["iphone-medium", "ipad", "android"],
+  "shots": [
+    {
+      "name": "01-hangman",
+      "title": "Hangman, Hand-Drawn",
+      "sub": "Guess before the drawing's done",
+      "alt": "Hangman mid-round on the chalkboard: the word's blanks half filled, the drawing under way, and the keyboard below"
+    },
+    {
+      "name": "02-home",
+      "title": "Four Word Games in One",
+      "sub": "19k+ puzzles across 50+ packs",
+      "alt": "AlphaTastic's Home screen listing its four games: Hangman, Word Search, Jumble and Cryptogram"
+    },
+    {
+      "name": "03-word-search",
+      "title": "Find Every Word",
+      "sub": "Grids drawn from the packs you pick",
+      "alt": "Word Search: a grid of letters with several answers circled and the list of words left to find"
+    },
+    {
+      "name": "04-jumble",
+      "title": "Unscramble the Answers",
+      "sub": "Reveal Letter when you're stuck",
+      "alt": "Jumble: scrambled letters above the blanks of the answer, one answer already solved"
+    },
+    {
+      "name": "05-cryptogram",
+      "title": "Crack the Code",
+      "sub": "Every letter stands for another",
+      "alt": "Cryptogram: an answer written in a letter code, some letters cracked, with the keyboard below"
+    },
+    {
+      "name": "06-players",
+      "title": "Up to Eight Players",
+      "sub": "Pass the phone and take turns",
+      "device": "iphone-medium",
+      "alt": "Hangman's setup page: the art styles, the packs card and four players' seats above Ready"
+    },
+    {
+      "name": "06-players",
+      "title": "Up to Eight Players",
+      "sub": "Pass the iPad and take turns",
+      "device": "ipad"
+    },
+    {
+      "name": "06-players",
+      "title": "Up to Eight Players",
+      "sub": "Pass the phone and take turns",
+      "device": "android",
+      "alt": "Hangman's setup page: the art styles, the packs card and four players' seats above Ready"
+    },
+    {
+      "name": "07-packs",
+      "title": "Pick Your Packs",
+      "sub": "From countries to movies and songs",
+      "alt": "Choose Packs: pack cards grouped under Geography, Sports and Media, each with its progress"
+    },
+    {
+      "name": "08-stats",
+      "title": "Track Every Win",
+      "sub": "Stats and over 30 achievements",
+      "alt": "The Stats screen for one player: puzzles unlocked, packs completed and win rates in Hangman"
+    }
+  ]
+}

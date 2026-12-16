@@ -32,14 +32,14 @@ Checked in the web preview only (Home, both loadouts, a solo round, Pass & Play 
 - **A `alphatastic://play?...` link** opened cold, and opened while a game is up (it should pop back to that game screen, not stack a second one).
 - **A launch link replayed after the update card's Restart (Android).** `IncomingFileImport` now clears expo-linking's cached launch URL (iOS replayed it through `getLinkingURL`), but on Android expo-router reads React Native's `Linking.getInitialURL()` (the activity's intent), which that doesn't reset. If a shared link or `.alphatastic` file that cold-launched the app comes back after a Restart, have `+native-intent`'s `redirectSystemPath` return `/` when `initial` is true and `Linking.getLinkingURL()` is already null.
 
-## AlphaTastic rename, what's left (2026-11-25)
+## AlphaTastic rename, what's left (2026-11-25, updated 2026-12-15)
 
-The rename is done in code, config, the repo, the folder, the Vercel project and the sites (CLAUDE.md, "The rename finished"). Left:
+The rename is done in code, config, the repo, the folder, the Vercel project and the sites (CLAUDE.md, "The rename finished"). The store checklists are `store/README.md` (App Store) and `store/google-play.md` (Google Play), Jay's steps first. Left:
 
-- **App Store Connect:** move the HangmanTastic record to bundle ID `com.infinitetoken.AlphaTastic` and rename it AlphaTastic (the bundle ID only changes while no build has been uploaded to the record; otherwise make a new record), then `eas metadata:push`.
+- **App Store Connect:** move the HangmanTastic record (bundle ID `com.infinitetoken.Hangman`) to `com.infinitetoken.AlphaTastic` and rename it AlphaTastic (the bundle ID only changes while no build has been uploaded to the record; otherwise let `eas submit` make a new record), then set `store.config.json`'s `apple.version` to the release's version and `eas metadata:push`. The age rating, App Privacy and review notes are set by hand, from `store/README.md`.
 - **A new native build of both platforms** (Jay runs it): the name, scheme, bundle ID, Android package and file type are all native. `npx expo prebuild --clean` first for a local build. It also carries the new icon, Android's adaptive icon and the optional portrait screen (2026-11-29), and the games category (2026-12-09: check an Android tablet stays portrait), which move the fingerprint too: check the icon on a device, themed as well, and a pack's export, import and opening from Files on Android, with the storage permissions now blocked.
-- **AlphaTastic listing:** `store.config.json`'s text was redrafted for the four games on 2026-12-01 (for Jay to review; "Hangman" kept in the subtitle for search). Left: new screenshots and store art to match, and the store checklists (the `app-store-prep` skill; there is no `store/` folder yet).
-- **README:** the intro is AlphaTastic's, but Features and Under the hood still describe the app from before `@tastic/shell` (two doors, drawers, `/loadout?mode=`).
+- **AlphaTastic listing:** `store.config.json`'s text, redrafted for the four games on 2026-12-01, needs Jay's read ("Hangman" kept in the subtitle for search; since 2026-12-15 its counts are floors and it says Pass & Play is for up to eight). Left: the screenshots and store art (the plan and captions are in `store/README.md` and `store/screenshots.json`; the seed generator isn't written yet).
+- **Google Play:** the app isn't created yet (`store/google-play.md`).
 
 ## Guest stats, upstream in every game (planned 2026-12-13)
 
