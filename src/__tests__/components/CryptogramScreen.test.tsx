@@ -87,9 +87,8 @@ describe('CryptogramScreen', () => {
 
     expect(screen.getByLabelText('Code letter K, written as R')).toBeTruthy()
     expect(screen.getByLabelText('Code letter L, empty')).toBeTruthy()
-    expect(screen.getByLabelText('Difficulty: Medium')).toBeTruthy()
-    expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack · An animal')
-    expect(screen.getByLabelText('Test Pack. An animal')).toBeTruthy()
+    expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack')
+    expect(screen.getByLabelText('Difficulty: Medium. An animal')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Hint' })).toBeTruthy()
   })
 

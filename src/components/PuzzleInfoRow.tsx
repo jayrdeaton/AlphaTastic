@@ -1,8 +1,9 @@
-import { JSX, useEffect } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { JSX, useCallback, useEffect, useState } from 'react'
+import { type LayoutChangeEvent, StyleSheet, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 
+import { fitTitleSize, titleType } from '@/constants/typography'
 import { useDifficultyVibrantColors } from '@/hooks/useDifficultyColors'
 import { INFO_ROW_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
 import type { PuzzleDifficultyTier } from '@/utils/puzzleCatalog'
@@ -48,35 +49,52 @@ export type PuzzleInfoRowProps = {
   started?: boolean
 }
 
-const themeSegmentsOf = (packLabel: string | undefined, hint: string | undefined): string[] => [packLabel ? formatCatalogLabel(packLabel) : undefined, hint].filter((segment): segment is string => Boolean(segment))
+// The pack's name at most this size, like the setup page's title, shrinking to fit the room between the
+// back arrow and the lightbulb (fitTitleSize), down to this least, where a longer one is cut short.
+const TITLE_SIZE = 24
+const TITLE_MIN_SIZE = 16
 
-// The puzzle's theme: its pack and any clue, with the difficulty as a caption under them, led by a dot
-// in its color so it reads at a glance (Jay, 2026-12-16: "the category with the difficulty as a label
-// caption under it. It's not pressable so it shouldn't be a pill", then "fixed to the left, and there
-// should be a colored dot / badge before the difficulty"). Always shown, never a hint.
-const Theme = ({ difficultyTier, segments, color, captionColor, dotColor }: { difficultyTier?: PuzzleDifficultyTier; segments: string[]; color?: string; captionColor?: string; dotColor?: string }): JSX.Element => (
-  <View style={styles.theme}>
-    {segments.length > 0 ? (
-      <Text testID='puzzle-theme' accessibilityLabel={segments.join('. ')} numberOfLines={2} style={[styles.themeText, color ? { color } : null]}>
-        {segments.join(' · ')}
-      </Text>
-    ) : null}
-    {difficultyTier ? (
-      <View style={styles.difficulty} accessible accessibilityLabel={`Difficulty: ${DIFFICULTY_LABELS[difficultyTier]}`}>
-        <View testID='difficulty-dot' style={[styles.dot, dotColor ? { backgroundColor: dotColor } : null]} />
-        <Text style={[styles.caption, captionColor ? { color: captionColor } : null]}>{DIFFICULTY_LABELS[difficultyTier]}</Text>
-      </View>
-    ) : null}
-  </View>
-)
+type ThemeProps = { packLabel?: string; difficultyTier?: PuzzleDifficultyTier; hint?: string; width: number; color?: string; captionColor?: string; dotColor?: string }
+
+// The puzzle's theme, on the left beside the back arrow, always shown and never a hint (Jay, 2026-12-16):
+// the pack's name as the board's title, in the title lettering like the setup page's ("Should these not
+// use the same font?"), then a caption in the system font, since it needs to read easily: the
+// difficulty, led by a dot in its color so it reads at a glance ("a colored dot / badge before the
+// difficulty"), then any clue.
+const Theme = ({ packLabel, difficultyTier, hint, width, color, captionColor, dotColor }: ThemeProps): JSX.Element => {
+  const title = packLabel ? formatCatalogLabel(packLabel) : undefined
+  const titleSize = title ? fitTitleSize(title, width, TITLE_SIZE, TITLE_MIN_SIZE) : TITLE_SIZE
+  const difficulty = difficultyTier ? DIFFICULTY_LABELS[difficultyTier] : undefined
+  return (
+    <View style={styles.theme}>
+      {title ? (
+        <Text testID='puzzle-theme' accessibilityRole='header' numberOfLines={1} style={[titleType, { fontSize: titleSize, lineHeight: Math.round(titleSize * 1.25) }, color ? { color } : null]}>
+          {title}
+        </Text>
+      ) : null}
+      {difficulty || hint ? (
+        <View testID='puzzle-caption' style={styles.caption} accessible accessibilityLabel={[difficulty && `Difficulty: ${difficulty}`, hint].filter(Boolean).join('. ')}>
+          {difficulty ? <View testID='difficulty-dot' style={[styles.dot, dotColor ? { backgroundColor: dotColor } : null]} /> : null}
+          <Text numberOfLines={2} style={[styles.captionText, captionColor ? { color: captionColor } : null]}>
+            {difficulty ? <Text style={styles.difficulty}>{difficulty}</Text> : null}
+            {difficulty && hint ? ' · ' : null}
+            {hint ?? null}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  )
+}
 
 export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, started = true }: PuzzleInfoRowProps): JSX.Element | null => {
   const theme = useTheme()
   // easy/medium/hard map onto @rific/auto-paper's success/warning/danger roles (useDifficultyColors):
   // the vibrant one for the dot, as the setup page's Difficulty pill has it.
   const difficultyVibrantColors = useDifficultyVibrantColors()
+  // The room the theme has, for sizing the pack's name to fit.
+  const [width, setWidth] = useState(0)
+  const handleLayout = useCallback((event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width), [])
 
-  const segments = themeSegmentsOf(packLabel, hint)
   const rooms = reserveFor ?? [{ difficultyTier, hint }]
 
   const entranceOpacity = useSharedValue(0)
@@ -91,24 +109,23 @@ export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, sta
   }, [started])
   const entranceStyle = useAnimatedStyle(() => ({ opacity: entranceOpacity.value, transform: [{ translateY: entranceTranslateY.value }] }))
 
-  if (segments.length === 0 && !difficultyTier) return null
+  if (!packLabel && !hint && !difficultyTier) return null
 
   return (
     <View style={styles.hintSlot}>
-      <View style={styles.stage}>
+      <View style={styles.stage} onLayout={handleLayout}>
         {/* The room the row takes, held from the start: every board in reserveFor laid out here at the
-          row's full width, side by side, so the band is as tall as the tallest theme (a long pack name or
-          clue wraps) and the board below never moves from one to the next. None of it is seen or read.
+          row's full width, side by side, so the band is as tall as the tallest theme (a long clue wraps) and the board below never moves from one to the next. None of it is seen or read.
           The row itself sits over it at the top, centered in the first 38pt, level with the corners. */}
         <View testID='hint-room' style={styles.room} pointerEvents='none' aria-hidden accessibilityElementsHidden importantForAccessibility='no-hide-descendants'>
           {rooms.map((room, index) => (
             <View key={index} style={styles.roomCopy}>
-              <Theme difficultyTier={room.difficultyTier} segments={themeSegmentsOf(packLabel, room.hint)} />
+              <Theme packLabel={packLabel} difficultyTier={room.difficultyTier} hint={room.hint} width={width} />
             </View>
           ))}
         </View>
         <Animated.View style={[styles.shown, entranceStyle]}>
-          <Theme difficultyTier={difficultyTier} segments={segments} color={theme.colors.onSurface} captionColor={theme.colors.onSurfaceVariant} dotColor={difficultyTier ? difficultyVibrantColors[difficultyTier] : undefined} />
+          <Theme packLabel={packLabel} difficultyTier={difficultyTier} hint={hint} width={width} color={theme.colors.onSurface} captionColor={theme.colors.onSurfaceVariant} dotColor={difficultyTier ? difficultyVibrantColors[difficultyTier] : undefined} />
         </Animated.View>
       </View>
     </View>
@@ -116,11 +133,13 @@ export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, sta
 }
 
 const styles = StyleSheet.create({
-  // The system font, not the label lettering: the board's difficulty keeps it for readability (Jay,
-  // 2026-11-25: "anything that's a title, nothing that's a label or need good readability").
-  caption: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, lineHeight: 14, textTransform: 'uppercase' },
-  difficulty: { alignItems: 'center', columnGap: 5, flexDirection: 'row' },
-  dot: { borderRadius: 4, height: 8, width: 8 },
+  // The system font, not the label lettering: the board's difficulty and clue keep it for readability
+  // (Jay, 2026-11-25: "anything that's a title, nothing that's a label or need good readability"). The
+  // dot sits level with the caption's first line.
+  caption: { alignItems: 'flex-start', columnGap: 5, flexDirection: 'row' },
+  captionText: { flexShrink: 1, fontSize: 13, lineHeight: 17 },
+  difficulty: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
+  dot: { borderRadius: 4, height: 8, marginTop: 4.5, width: 8 },
   // Lines up with the corner buttons the screen floats over this same band (@tastic/hud's
   // CornerActionButtons: a 40pt IconButton with Paper's 6pt margin, placed 8pt in from the safe-area
   // edge). The back arrow's box ends 8 + 6 + 40 = 54pt in from the left, so paddingLeft 62 starts the
@@ -135,6 +154,5 @@ const styles = StyleSheet.create({
   shown: { justifyContent: 'center', left: 0, minHeight: 38, position: 'absolute', right: 0, top: 0 },
   // The row's own box inside the slot's padding, so the row laid over the room spans exactly its width.
   stage: { alignSelf: 'stretch' },
-  theme: { alignItems: 'flex-start', rowGap: 1 },
-  themeText: { fontSize: 15, fontWeight: '600', lineHeight: 19 }
+  theme: { alignItems: 'flex-start', alignSelf: 'stretch' }
 })

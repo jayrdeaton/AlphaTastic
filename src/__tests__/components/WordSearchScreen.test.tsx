@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react-native'
+import { StyleSheet } from 'react-native'
 import { Portal } from 'react-native-paper'
 
 import type { PuzzleTurnProps } from '@/components/PuzzlePnpRound'
@@ -172,14 +173,17 @@ describe('WordSearchScreen', () => {
 
   // Hint circles a letter inside a word not found or circled yet (picked at random, here the first left in
   // the list and its second letter), never where the word starts.
-  it('circles a letter inside a word not found on each Hint, and names its place', async () => {
+  // The list never says which word it is (Jay, 2026-12-16: the letter "AND what it is a part of seems
+  // like way too much help").
+  it('circles a letter inside a word not found on each Hint, without saying which word', async () => {
     const screen = await renderScreen()
     const [first, second, third] = mockGrid.board.words
 
     await pressHint(screen)
     expect(mockGrid.rings).toEqual([circled(first)])
     expect(mockGrid.rings).not.toContainEqual(first.start)
-    expect(screen.getByLabelText(`${first.answer}, passes through row ${circled(first).row + 1}, column ${circled(first).col + 1}`)).toBeTruthy()
+    expect(screen.getByLabelText(first.answer)).toBeTruthy()
+    expect(StyleSheet.flatten(screen.getByTestId(`word-search-word-${first.id}`).props.style)).toEqual(StyleSheet.flatten(screen.getByTestId(`word-search-word-${second.id}`).props.style))
 
     await findWord(1)
     await pressHint(screen)

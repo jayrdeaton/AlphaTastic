@@ -80,7 +80,7 @@ describe('JumbleScreen', () => {
       expect(again.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 2')
       expect(again.getByLabelText('Answer letter 1, D')).toBeTruthy()
       expect(again.getByLabelText('Answer letter 2, O')).toBeTruthy()
-      expect(again.getByLabelText('Test Pack. About DOG')).toBeTruthy()
+      expect(again.getByLabelText('Difficulty: Easy. About DOG')).toBeTruthy()
 
       // One hint: the letter revealed. The clue at the top was there from the start.
       await pressTiles(again, [2])
@@ -98,7 +98,7 @@ describe('JumbleScreen', () => {
 
       const again = await renderScreen()
       expect(again.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
-      expect(again.getByLabelText('Test Pack. About DOG')).toBeTruthy()
+      expect(again.getByLabelText('Difficulty: Easy. About DOG')).toBeTruthy()
     })
   })
 
@@ -111,8 +111,8 @@ describe('JumbleScreen', () => {
 
     expect(drawJumbleRound).toHaveBeenCalledWith(['animals'], { answers: '5', length: 'long', timer: '60' })
     expect(screen.getByTestId('jumble-progress')).toHaveTextContent('Answer 1 of 5')
-    expect(screen.getByLabelText('Difficulty: Easy')).toBeTruthy()
-    expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack · About CAT')
+    expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack')
+    expect(screen.getByLabelText('Difficulty: Easy. About CAT')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Hint' })).toBeTruthy()
   })
 
@@ -146,11 +146,11 @@ describe('JumbleScreen', () => {
     await pressTiles(screen, [0, 1, 2])
     expect(mockHaptics.correctGuess).toHaveBeenCalledTimes(1)
     // The answer just solved keeps its clue until the next one comes up.
-    expect(screen.getByLabelText('Test Pack. About CAT')).toBeTruthy()
+    expect(screen.getByLabelText('Difficulty: Easy. About CAT')).toBeTruthy()
     await nextWord()
 
     expect(screen.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
-    expect(screen.getByLabelText('Test Pack. About DOG')).toBeTruthy()
+    expect(screen.getByLabelText('Difficulty: Easy. About DOG')).toBeTruthy()
   })
 
   // The theme holds the room the round's tallest clue needs from its first answer (PuzzleInfoRow's
@@ -159,7 +159,7 @@ describe('JumbleScreen', () => {
     const screen = await renderScreen()
 
     const room = within(screen.getByTestId('hint-room', { includeHiddenElements: true }))
-    for (const puzzle of ROUND.puzzles) expect(room.getByText(`Test Pack · ${puzzle.hint}`, { includeHiddenElements: true })).toBeTruthy()
+    for (const puzzle of ROUND.puzzles) expect(room.getByText(`Easy · ${puzzle.hint}`, { includeHiddenElements: true })).toBeTruthy()
   })
 
   it('fixes a hinted letter so it stays through Clear', async () => {

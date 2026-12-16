@@ -523,9 +523,8 @@ describe('Game', () => {
   it('shows the pack, any clue and the difficulty from the start, as the theme', async () => {
     const { getByTestId, getByLabelText, getByText } = await render(<Game phrase='CAT' onStop={jest.fn()} hint='Wikipedia category' packLabel='Theme Superheroes' difficultyTier='easy' />)
 
-    expect(getByTestId('puzzle-theme')).toHaveTextContent('Theme | Superheroes · Wikipedia category')
-    expect(getByLabelText('Theme | Superheroes. Wikipedia category')).toBeTruthy()
-    expect(getByLabelText('Difficulty: Easy')).toBeTruthy()
+    expect(getByTestId('puzzle-theme')).toHaveTextContent('Theme | Superheroes')
+    expect(getByLabelText('Difficulty: Easy. Wikipedia category')).toBeTruthy()
     expect(getByText('Easy')).toBeTruthy()
   })
 

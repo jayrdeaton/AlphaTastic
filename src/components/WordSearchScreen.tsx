@@ -33,9 +33,10 @@ const PROGRESS_HEIGHT = 36
 // (see wordSearch.ts). It's saved as it's played (usePuzzleSlot): leaving keeps it for later, and the
 // next board picks it back up.
 //
-// Its pack is named at the top. Hint, the pill beside it (Jay, 2026-12-16), circles a letter inside a
-// word not found or circled yet, both picked at random (pickLetterToReveal), and picks that word out in the
-// list: one cell the word passes through, still the player's to find where it starts and which way it runs.
+// Its pack is named at the top. Hint, the lightbulb by the cog (Jay, 2026-12-16), circles a letter inside a
+// word not found or circled yet, both picked at random (pickLetterToReveal). The list doesn't say which
+// word (Jay: highlighting "the letter AND what it is a part of seems like way too much help"), so it's
+// still the player's to work out which word passes through it, and which way it runs.
 //
 // A Pass & Play turn (`turn`, see PuzzlePnpRound) is a race: a point for every word found before the
 // turn player's timer runs out, and finding them all ends it early. Hint is off during one.
@@ -162,13 +163,9 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
             <View style={[styles.words, { width: cellSize * size }]}>
               {words.map((word) => {
                 const isFound = foundIds.has(word.id)
-                const ring = isFound ? undefined : rings.get(word.id)
-                const isRinged = ring !== undefined
-                const label = isFound ? `${word.answer}, found` : ring ? `${word.answer}, passes through row ${ring.row + 1}, column ${ring.col + 1}` : word.answer
-                const color = isFound ? theme.colors.onSurfaceVariant : isRinged ? theme.colors.onTertiary : theme.colors.onSurface
                 return (
                   <View key={word.id} style={styles.wordCell}>
-                    <Text testID={`word-search-word-${word.id}`} variant='bodyMedium' numberOfLines={1} accessibilityLabel={label} style={[styles.word, { color }, isFound && styles.wordFound, isRinged && [styles.wordRinged, { backgroundColor: theme.colors.tertiary }]]}>
+                    <Text testID={`word-search-word-${word.id}`} variant='bodyMedium' numberOfLines={1} accessibilityLabel={isFound ? `${word.answer}, found` : word.answer} style={[styles.word, { color: isFound ? theme.colors.onSurfaceVariant : theme.colors.onSurface }, isFound && styles.wordFound]}>
                       {word.answer}
                     </Text>
                   </View>
@@ -194,6 +191,5 @@ const styles = StyleSheet.create({
   wordCell: { paddingRight: 8, width: `${100 / WORD_COLUMNS}%` },
   wordFound: { opacity: 0.6, textDecorationLine: 'line-through' },
   // Picked out in the Hint pill's colors, its text where it was.
-  wordRinged: { borderRadius: 6, marginLeft: -6, overflow: 'hidden', paddingHorizontal: 6 },
   words: { flexDirection: 'row', flexWrap: 'wrap' }
 })
