@@ -1,5 +1,5 @@
 import { Provider } from '@rific/auto-paper'
-import { render } from '@testing-library/react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 
 import { PuzzleInfoRow } from '@/components/PuzzleInfoRow'
@@ -72,5 +72,59 @@ describe('PuzzleInfoRow difficulty badge contrast - driven through the component
     expect(eg).toBeGreaterThan(eb)
     expect(hr).toBeGreaterThan(hg)
     expect(hr).toBeGreaterThan(hb)
+  })
+})
+
+// The room the row takes with its Hint open, held from the start so opening it never moves the board
+// below (Jay, 2026-12-15). Layout itself isn't run under Jest, so these pin what the room is made of.
+describe('PuzzleInfoRow hint room', () => {
+  const renderRow = (props: Partial<Parameters<typeof PuzzleInfoRow>[0]> = {}) =>
+    render(
+      <Provider statusBar={false}>
+        <PuzzleInfoRow difficultyTier='medium' packLabel='Theme Superheroes' hint='Comics' hintRevealed={false} onRevealHint={jest.fn()} {...props} />
+      </Provider>
+    )
+
+  it("lays out this board's pills with the Hint open, out of sight and out of a screen reader's way", async () => {
+    const screen = await renderRow()
+
+    const room = screen.getByTestId('hint-room', { includeHiddenElements: true })
+    expect(StyleSheet.flatten(room.props.style).opacity).toBe(0)
+    expect(within(room).getByText('Theme | Superheroes  |  Comics', { includeHiddenElements: true })).toBeTruthy()
+    expect(within(room).getByText('Medium', { includeHiddenElements: true })).toBeTruthy()
+    // The default queries, as a screen reader, find only the row itself.
+    expect(screen.queryByTestId('hint-room')).toBeNull()
+    expect(screen.queryByText('Theme | Superheroes  |  Comics')).toBeNull()
+    expect(screen.getByText('Hint')).toBeTruthy()
+  })
+
+  it('holds the same room once the Hint is opened', async () => {
+    const onRevealHint = jest.fn()
+    const screen = await renderRow({ onRevealHint })
+    await fireEvent.press(screen.getByText('Hint'))
+    expect(onRevealHint).toHaveBeenCalledTimes(1)
+
+    await screen.rerender(
+      <Provider statusBar={false}>
+        <PuzzleInfoRow difficultyTier='medium' packLabel='Theme Superheroes' hint='Comics' hintRevealed onRevealHint={onRevealHint} />
+      </Provider>
+    )
+
+    expect(screen.getAllByText('Theme | Superheroes  |  Comics')).toHaveLength(1)
+    expect(within(screen.getByTestId('hint-room', { includeHiddenElements: true })).getAllByText('Theme | Superheroes  |  Comics', { includeHiddenElements: true })).toHaveLength(1)
+  })
+
+  it('holds room for every board in reserveFor, the tallest deciding the band', async () => {
+    const screen = await renderRow({
+      reserveFor: [
+        { difficultyTier: 'easy', hint: 'Short' },
+        { difficultyTier: 'hard', hint: 'A much longer clue that wraps onto a second line' }
+      ]
+    })
+
+    const room = within(screen.getByTestId('hint-room', { includeHiddenElements: true }))
+    expect(room.getByText('Theme | Superheroes  |  Short', { includeHiddenElements: true })).toBeTruthy()
+    expect(room.getByText('Theme | Superheroes  |  A much longer clue that wraps onto a second line', { includeHiddenElements: true })).toBeTruthy()
+    expect(room.queryByText('Theme | Superheroes  |  Comics', { includeHiddenElements: true })).toBeNull()
   })
 })

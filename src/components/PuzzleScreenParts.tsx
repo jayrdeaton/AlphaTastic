@@ -133,18 +133,19 @@ export const PuzzleTurnClock = ({ durationMs, running, onTimeUp, remainingRef }:
   )
 }
 
-// The band the pills sit in under the corners (PuzzleInfoRow's hintSlot: 15 above, 38 tall, 4 below),
-// held open when there are no pills, so every board starts at the same place.
+// The band the pills sit in under the corners (PuzzleInfoRow's hintSlot: 15 above, at least 38 tall, 4
+// below), held open when there are no pills, so every board starts at the same place. A clue that wraps
+// once its Hint is open makes the band taller from the start (PuzzleInfoRow's room).
 export const PUZZLE_TOP_HEIGHT = 57
 
-type PuzzleBoardFrameProps = Partial<Pick<PuzzleInfoRowProps, 'difficultyTier' | 'packLabel' | 'hint' | 'hintRevealed' | 'onRevealHint'>> & { children: ReactNode }
+type PuzzleBoardFrameProps = Partial<Pick<PuzzleInfoRowProps, 'difficultyTier' | 'packLabel' | 'hint' | 'reserveFor' | 'hintRevealed' | 'onRevealHint'>> & { children: ReactNode }
 
 // A puzzle game's board, framed as Hangman's is (Jay, 2026-11-19): the back arrow and the Settings cog in
 // the corners, and between them Hangman's pills, the answer's difficulty and Hint (the pack, then the
 // clue, once pressed), in place of a title and a New puzzle button. Back goes to the setup screen, the
 // puzzle saved as it stands (Ready picks it back up, New Puzzle there abandons it). The board sits in
 // the game's column; the corners are the screen's, as on Hangman's board.
-export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, hintRevealed = false, onRevealHint, children }: PuzzleBoardFrameProps): JSX.Element => {
+export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, reserveFor, hintRevealed = false, onRevealHint, children }: PuzzleBoardFrameProps): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -157,7 +158,7 @@ export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, hintRevealed
       <View style={styles.screen}>
         <View style={[styles.screen, gameShell, { paddingTop: insets.top }]}>
           <View style={styles.top}>
-            <PuzzleInfoRow difficultyTier={difficultyTier} packLabel={packLabel} hint={hint} hintRevealed={hintRevealed} onRevealHint={onRevealHint ?? noop} />
+            <PuzzleInfoRow difficultyTier={difficultyTier} packLabel={packLabel} hint={hint} reserveFor={reserveFor} hintRevealed={hintRevealed} onRevealHint={onRevealHint ?? noop} />
           </View>
           {children}
         </View>

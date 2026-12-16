@@ -3,7 +3,7 @@ import type { GameDefinition } from '@tastic/shell'
 import { JSX } from 'react'
 import { useSelector } from 'react-redux'
 
-import { type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
+import type { PuzzleGameId } from '@/constants/games'
 import { EMPTY_PUZZLE_GAME_STATS } from '@/redux/puzzleStatsSlice'
 import type { RootState } from '@/redux/store'
 import { commaString } from '@/utils/commaString'
@@ -19,7 +19,7 @@ const rate = (solved: number, played: number): string => (played > 0 ? `${Math.r
 // A puzzle game's sections on the shell's Stats tab (GameDefinition.StatsSections): Everyone's (the
 // device's record, null) or one profile's, from puzzleStatsSlice.ts. Solo and Pass & Play stay
 // separate, as Hangman's do. A puzzle played is one solved or abandoned (one still waiting isn't yet),
-// and the times are the solved ones'. Word Search has no hints to count.
+// and the times are the solved ones'.
 export const puzzleStatsSections = (game: PuzzleGameId): GameDefinition['StatsSections'] => {
   const PuzzleStatsSections = ({ profileId }: StatsViewProps): JSX.Element => {
     const stats = useSelector((state: RootState) => (profileId ? state.puzzleStats.profiles[profileId]?.[game] : state.puzzleStats.device[game])) ?? EMPTY_PUZZLE_GAME_STATS
@@ -32,7 +32,7 @@ export const puzzleStatsSections = (game: PuzzleGameId): GameDefinition['StatsSe
           <StatRow label='Solve Rate' value={rate(stats.solved, stats.solved + stats.abandoned)} />
           <StatRow label='Best Time' value={time(stats.bestTimeMs)} />
           <StatRow label='Average Time' value={time(stats.solved > 0 ? stats.solveTimeMs / stats.solved : null)} />
-          {game === WORD_SEARCH_GAME_ID ? null : <StatRow label='Hints Used' value={commaString(stats.hints)} />}
+          <StatRow label='Hints Used' value={commaString(stats.hints)} />
         </StatSection>
         <StatSection label='PASS & PLAY'>
           <StatRow label='Turns Played' value={commaString(stats.turns)} />

@@ -8,7 +8,7 @@ import { CRYPTOGRAM_GAME_ID, type GameId, HANGMAN_GAME_ID, JUMBLE_GAME_ID, WORD_
 //   (Game's window listener). Pass & Play: pack turns (each player's own packs and difficulty) or
 //   Write-In, and the badges count words solved of words played (SeatsRow).
 // - Word Search: a drag snaps to one of eight lines and reads from either end (wordSearch.ts); the
-//   Grid and Directions settings (puzzleOptions.ts); one pack per grid, in the open Hint pill.
+//   Grid and Directions settings (puzzleOptions.ts); one pack per grid, which the Hint pill holds.
 // - Jumble: a tile goes into the first open space and a placed one goes back on a press (jumble.ts);
 //   a full wrong answer says "Not quite"; Reveal Letter fixes the next right letter.
 // - Cryptogram: no letter stands for itself (createCipher); a letter is written once, and writing it
@@ -36,7 +36,7 @@ const RULES: Record<GameId, (input: Input) => GameRules> = {
   }),
   [WORD_SEARCH_GAME_ID]: () => ({
     title: 'Word Search',
-    rules: ['Every word in the list is hidden in the grid, in a straight line.', "Drag from a word's first letter to its last to mark it. Either end works.", 'Words run across and down. Directions adds diagonals, or every way, backward too.', 'Grid sets the size: a bigger grid hides more words.', 'Every grid comes from one of your packs, shown at the top. Find every word to win.'],
+    rules: ['Every word in the list is hidden in the grid, in a straight line.', "Drag from a word's first letter to its last to mark it. Either end works.", 'Words run across and down. Directions adds diagonals, or every way, backward too.', 'Grid sets the size: a bigger grid hides more words.', 'Every grid comes from one of your packs, which Hint shows. Find every word to win.'],
     passAndPlay: puzzleRace('A point for every word found before time runs out.')
   }),
   [JUMBLE_GAME_ID]: (input) => ({

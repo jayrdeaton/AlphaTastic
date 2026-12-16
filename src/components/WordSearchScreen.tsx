@@ -52,6 +52,10 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const [saved] = useState(() => slot.pickUp(options, selectedPackKeys))
   const [game, setGame] = useState<Game>(() => (saved ? { id: saved.id, board: saved.progress.board, options: saved.options } : draw()))
   const [found, setFound] = useState<FoundWord[]>(() => saved?.progress.found ?? [])
+  // Hangman's Hint pill, holding the grid's pack once pressed, which counts as a hint as it does in every
+  // game (Jay, 2026-12-15: "Hint should behave the same in every game"; until then it was always open).
+  const [clueShown, setClueShown] = useState(() => saved?.clueShown ?? false)
+  const [hints, setHints] = useState(() => saved?.hints ?? 0)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   // The solve's time, only while the board is in front of the player (PuzzleStopwatch).
   const [stopwatch] = useState(() => createPlayClock(saved?.elapsedMs))
@@ -75,6 +79,8 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const newPuzzle = useCallback(() => {
     setGame(draw())
     setFound([])
+    setClueShown(false)
+    setHints(0)
     setElapsedMs(null)
     stopwatch.reset()
   }, [draw, stopwatch])
@@ -82,9 +88,13 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   // Kept as it's played, until it's solved.
   useEffect(() => {
     if (!board || elapsedMs !== null) return
-    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints: 0, clueShown: false, progress: { board, found } })
-  }, [slot, game, board, found, elapsedMs, stopwatch])
+    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, clueShown, progress: { board, found } })
+  }, [slot, game, board, found, hints, clueShown, elapsedMs, stopwatch])
   const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
+  const showClue = useCallback(() => {
+    setClueShown(true)
+    setHints((count) => count + 1)
+  }, [])
 
   const handleSelect = useCallback(
     (start: GridCell, end: GridCell) => {
@@ -110,11 +120,11 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
         return
       }
       const elapsed = stopwatch.elapsedMs()
-      recordSolve(elapsed, 0)
+      recordSolve(elapsed, hints)
       slot.clear(game.id)
       setElapsedMs(elapsed)
     },
-    [board, found, stopwatch, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve, slot, game.id]
+    [board, found, hints, stopwatch, correctGuess, playCorrect, turn, endTurn, win, playWin, recordSolve, slot, game.id]
   )
 
   const handleLayout = useCallback(({ nativeEvent: { layout } }: LayoutChangeEvent) => setMeasured({ width: layout.width, height: layout.height }), [])
@@ -131,9 +141,8 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const foundIds = new Set(found.map(({ id }) => id))
 
   return (
-    // The grid's theme is its pack, shown in Hangman's Hint pill already open: the word list gives it
-    // away anyway.
-    <PuzzleBoardFrame packLabel={board.packLabel} hintRevealed>
+    // The grid's theme is its pack, in Hangman's Hint pill.
+    <PuzzleBoardFrame packLabel={board.packLabel} hintRevealed={clueShown} onRevealHint={showClue}>
       <View style={[styles.body, { paddingBottom: insets.bottom }]}>
         <View style={styles.fill} onLayout={handleLayout}>
           <View style={styles.centered}>
@@ -157,7 +166,7 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
       </View>
 
       <PuzzleStopwatch clock={stopwatch} running={elapsedMs === null && !turnOver} onStop={keepTime} />
-      {elapsedMs !== null ? <PuzzleSolvedCelebration message={`You found all ${words.length} in ${formatElapsed(elapsedMs)}.`} onNext={newPuzzle} /> : null}
+      {elapsedMs !== null ? <PuzzleSolvedCelebration message={`You found all ${words.length}${hints === 1 ? ' with 1 hint' : hints > 1 ? ` with ${hints} hints` : ''} in ${formatElapsed(elapsedMs)}.`} onNext={newPuzzle} /> : null}
     </PuzzleBoardFrame>
   )
 }

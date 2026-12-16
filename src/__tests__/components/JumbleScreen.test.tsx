@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from '@testing-library/react-native'
+import { act, fireEvent, render, within } from '@testing-library/react-native'
 import { Portal } from 'react-native-paper'
 
 import { JumbleScreen } from '@/components/JumbleScreen'
@@ -86,15 +86,17 @@ describe('JumbleScreen', () => {
     })
 
     // An answer just unscrambled is saved as the next, so a round picked back up never lands on it.
-    it('saves an answer just unscrambled as the next one, untouched', async () => {
+    it('saves an answer just unscrambled as the next one, untouched and its Hint closed', async () => {
       jest.useFakeTimers()
       const screen = await renderScreen()
+      await fireEvent.press(screen.getByLabelText('Show hint'))
       await pressTiles(screen, [0, 1, 2])
-      expect(waiting()?.progress).toMatchObject({ index: 1, slots: [null, null, null], locked: [] })
+      expect(waiting()).toMatchObject({ clueShown: false, hints: 1, progress: { index: 1, slots: [null, null, null], locked: [] } })
       await screen.unmount()
 
       const again = await renderScreen()
       expect(again.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
+      expect(again.getByLabelText('Show hint')).toBeTruthy()
     })
   })
 
@@ -138,17 +140,32 @@ describe('JumbleScreen', () => {
     for (const id of [0, 1, 2]) expect(screen.getByTestId(`jumble-tile-${id}`)).toBeTruthy()
   })
 
-  it('moves to the next answer after a solved one, the open Hint showing its clue', async () => {
+  // The Hint closes for each answer, as for each of Hangman's words (Jay, 2026-12-15: it stayed open for
+  // the round, showing every answer's clue for the one press).
+  it('moves to the next answer after a solved one, its Hint closed until pressed again', async () => {
     const screen = await renderScreen()
     await fireEvent.press(screen.getByLabelText('Show hint'))
     jest.useFakeTimers()
 
     await pressTiles(screen, [0, 1, 2])
     expect(mockHaptics.correctGuess).toHaveBeenCalledTimes(1)
+    // The answer just solved keeps its clue until the next one comes up.
+    expect(screen.getByLabelText('Test Pack. About CAT')).toBeTruthy()
     await nextWord()
 
     expect(screen.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
+    expect(screen.queryByLabelText('Test Pack. About DOG')).toBeNull()
+    await fireEvent.press(screen.getByLabelText('Show hint'))
     expect(screen.getByLabelText('Test Pack. About DOG')).toBeTruthy()
+  })
+
+  // The row holds the room the round's tallest clue needs from its first answer (PuzzleInfoRow's
+  // reserveFor), so the board never moves as a Hint opens or the next answer comes up.
+  it("holds room for every answer's open Hint", async () => {
+    const screen = await renderScreen()
+
+    const room = within(screen.getByTestId('hint-room', { includeHiddenElements: true }))
+    for (const puzzle of ROUND.puzzles) expect(room.getByText(`Test Pack  |  ${puzzle.hint}`, { includeHiddenElements: true })).toBeTruthy()
   })
 
   it('fixes a hinted letter so it stays through Clear', async () => {

@@ -204,7 +204,8 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
   // The same count, current the moment a hint is taken: a hint that places the last letter solves the
   // puzzle in the same press, before the state above has caught up, and the stats must count it.
   const hintsRef = useRef(hints)
-  // Hangman's Hint pill: the pack, then each answer's clue, once pressed (it stays open for the round).
+  // Hangman's Hint pill: the pack, then the answer's clue, once pressed. It closes again for the next
+  // answer, as it does for each of Hangman's words (Jay, 2026-12-15: it stayed open for the round).
   const [clueShown, setClueShown] = useState(() => saved?.clueShown ?? false)
   const [advancing, setAdvancing] = useState(false)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
@@ -223,6 +224,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     if (!advancing) return
     const timeout = setTimeout(() => {
       setIndex((current) => current + 1)
+      setClueShown(false)
       setAdvancing(false)
     }, NEXT_WORD_DELAY_MS)
     return () => clearTimeout(timeout)
@@ -285,8 +287,8 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
   }, [])
   const handleProgress = useCallback((progress: WordProgress) => setWord({ index, ...progress }), [index])
 
-  // Kept as it's played, until it's solved. An answer just unscrambled is saved as the next one, untouched,
-  // so a puzzle picked back up never comes back on an answer already done.
+  // Kept as it's played, until it's solved. An answer just unscrambled is saved as the next one, untouched
+  // and its Hint closed, so a puzzle picked back up never comes back on an answer already done.
   useEffect(() => {
     const puzzle = round?.puzzles[index]
     if (!round || !puzzle || elapsedMs !== null) return
@@ -294,10 +296,13 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     const current = !advancing && word?.index === index ? word : null
     if (next >= total) return
     const progress = { round, index: next, slots: current?.slots ?? emptyJumbleSlots(round.puzzles[next]), locked: current?.locked ?? [] }
-    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, clueShown, progress })
+    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, clueShown: !advancing && clueShown, progress })
   }, [slot, game, round, index, advancing, word, total, hints, clueShown, elapsedMs, stopwatch])
   const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
 
+  // Every answer's pills, so the Hint's room is the tallest clue's for the whole round and the board never
+  // moves from one answer to the next (PuzzleInfoRow's reserveFor).
+  const hintRoom = useMemo(() => round?.puzzles.map(({ difficultyTier, hint }) => ({ difficultyTier, hint })), [round])
   const message = useMemo(() => {
     const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
     return `You unscrambled all ${total}${help} in ${formatElapsed(elapsedMs ?? 0)}.`
@@ -307,7 +312,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
 
   const puzzle = round.puzzles[index]
   return (
-    <PuzzleBoardFrame difficultyTier={puzzle.difficultyTier} packLabel={round.packLabel} hint={puzzle.hint} hintRevealed={clueShown} onRevealHint={showClue}>
+    <PuzzleBoardFrame difficultyTier={puzzle.difficultyTier} packLabel={round.packLabel} hint={puzzle.hint} reserveFor={hintRoom} hintRevealed={clueShown} onRevealHint={showClue}>
       <View style={[styles.body, { paddingBottom: insets.bottom + GUTTER }]}>
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
         <Text testID='jumble-progress' variant='labelLarge' style={[styles.centerText, { color: colors.onSurfaceVariant }]}>

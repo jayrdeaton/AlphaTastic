@@ -81,6 +81,7 @@ describe('WordSearchScreen', () => {
       const again = await renderScreen()
       expect(mockGrid.board).toEqual(board)
       expect(again.getByTestId('word-search-progress')).toHaveTextContent(`1 of ${board.words.length} found`)
+      expect(again.getByLabelText('Show hint')).toBeTruthy()
       await act(async () => jest.advanceTimersByTime(3_000))
       for (let index = 1; index < board.words.length; index += 1) await findWord(index)
 
@@ -147,12 +148,43 @@ describe('WordSearchScreen', () => {
     })
   })
 
-  it('shows the pack and its words, none found', async () => {
-    const { getByText, getByTestId } = await renderScreen()
+  // The grid's pack is behind Hint, as every game's is (Jay, 2026-12-15: it was always open here).
+  it('shows its words, none found, with the pack behind Hint', async () => {
+    const { getByLabelText, getByText, getByTestId, queryByText } = await renderScreen()
 
-    expect(getByText(mockGrid.board.packLabel)).toBeTruthy()
+    expect(queryByText(mockGrid.board.packLabel)).toBeNull()
     expect(getByTestId('word-search-progress')).toHaveTextContent(`0 of ${mockGrid.board.words.length} found`)
     for (const word of mockGrid.board.words) expect(getByTestId(`word-search-word-${word.id}`)).toHaveTextContent(word.answer)
+
+    await fireEvent.press(getByLabelText('Show hint'))
+    expect(getByText(mockGrid.board.packLabel)).toBeTruthy()
+  })
+
+  it('counts the Hint on the solved card and in the stats', async () => {
+    const { getByLabelText, getByText } = await renderScreen()
+    jest.useFakeTimers()
+    await fireEvent.press(getByLabelText('Show hint'))
+
+    await findAll()
+    await act(async () => jest.advanceTimersByTime(2000))
+
+    expect(getByText(new RegExp(`You found all ${mockGrid.board.words.length} with 1 hint in`))).toBeTruthy()
+    expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ solved: 1, hints: 1 })
+  })
+
+  it('closes the Hint again for the next grid', async () => {
+    const { getByLabelText, getByText, queryByText } = await renderScreen()
+    jest.useFakeTimers()
+    await fireEvent.press(getByLabelText('Show hint'))
+    const first = mockGrid.board
+
+    await findAll()
+    await act(async () => jest.advanceTimersByTime(2000))
+    await fireEvent.press(getByText('Next Puzzle'))
+
+    expect(mockGrid.board).not.toBe(first)
+    expect(queryByText(mockGrid.board.packLabel)).toBeNull()
+    expect(getByLabelText('Show hint')).toBeTruthy()
   })
 
   it("builds the grid from the active player's settings", async () => {

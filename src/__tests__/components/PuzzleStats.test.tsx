@@ -1,11 +1,12 @@
 import { render } from '@testing-library/react-native'
 
 import { puzzleStatsSections } from '@/components/PuzzleStats'
+import type { PuzzleGameId } from '@/constants/games'
 import { puzzleStatsActions } from '@/redux/puzzleStatsSlice'
 import { store } from '@/redux/store'
 import { Providers } from '@/testUtils/Providers'
 
-const renderSections = (game: 'wordsearch' | 'jumble', profileId: string | null = null) => {
+const renderSections = (game: PuzzleGameId, profileId: string | null = null) => {
   const Sections = puzzleStatsSections(game)
   return render(
     <Providers>
@@ -55,13 +56,10 @@ describe("a puzzle game's stats", () => {
     expect(alice.getAllByText('4')).toHaveLength(2)
   })
 
-  it('counts hints, except in Word Search, which has none', async () => {
-    const jumble = await renderSections('jumble')
-    expect(jumble.getByText('Hints Used')).toBeTruthy()
-    await jumble.unmount()
-
-    const wordSearch = await renderSections('wordsearch')
-    expect(wordSearch.queryByText('Hints Used')).toBeNull()
-    expect(wordSearch.getByText('Turns Played')).toBeTruthy()
+  // Word Search's Hint counts as every game's does (Jay, 2026-12-15).
+  it.each(['wordsearch', 'jumble', 'cryptogram'] as const)('counts hints in %s', async (game) => {
+    const sections = await renderSections(game)
+    expect(sections.getByText('Hints Used')).toBeTruthy()
+    expect(sections.getByText('Turns Played')).toBeTruthy()
   })
 })
