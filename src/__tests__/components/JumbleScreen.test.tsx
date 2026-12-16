@@ -58,7 +58,7 @@ describe('JumbleScreen', () => {
   describe('the saved puzzle', () => {
     const waiting = () => store.getState().round.puzzleBoards.jumble?.[GUEST_PLAYER_KEY]
 
-    it('picks a round left part way back up: the answer it was on, its letters, hints and clue', async () => {
+    it('picks a round left part way back up: the answer it was on, its letters and hints', async () => {
       jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: ROUND.puzzles.slice(0, 2) })
       jest.useFakeTimers()
       const first = await renderScreen()
@@ -67,7 +67,6 @@ describe('JumbleScreen', () => {
       await nextWord()
       await pressTiles(first, [0])
       await fireEvent.press(first.getByText('Reveal Letter'))
-      await fireEvent.press(first.getByLabelText('Show hint'))
       await first.unmount()
       expect(waiting()?.progress).toMatchObject({ index: 1, slots: [0, 1, null], locked: [1] })
 
@@ -79,30 +78,29 @@ describe('JumbleScreen', () => {
       expect(again.getByLabelText('Answer letter 2, O')).toBeTruthy()
       expect(again.getByLabelText('Test Pack. About DOG')).toBeTruthy()
 
-      // Two hints: the letter revealed and the clue opened.
+      // One hint: the letter revealed. The clue was open from the start.
       await pressTiles(again, [2])
-      expect(store.getState().puzzleStats.device.jumble).toMatchObject({ solved: 1, hints: 2 })
+      expect(store.getState().puzzleStats.device.jumble).toMatchObject({ solved: 1, hints: 1 })
       expect(waiting()).toBeUndefined()
     })
 
     // An answer just unscrambled is saved as the next, so a round picked back up never lands on it.
-    it('saves an answer just unscrambled as the next one, untouched and its Hint closed', async () => {
+    it('saves an answer just unscrambled as the next one, untouched', async () => {
       jest.useFakeTimers()
       const screen = await renderScreen()
-      await fireEvent.press(screen.getByLabelText('Show hint'))
       await pressTiles(screen, [0, 1, 2])
-      expect(waiting()).toMatchObject({ clueShown: false, hints: 1, progress: { index: 1, slots: [null, null, null], locked: [] } })
+      expect(waiting()).toMatchObject({ hints: 0, progress: { index: 1, slots: [null, null, null], locked: [] } })
       await screen.unmount()
 
       const again = await renderScreen()
       expect(again.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
-      expect(again.getByLabelText('Show hint')).toBeTruthy()
+      expect(again.getByLabelText('Test Pack. About DOG')).toBeTruthy()
     })
   })
 
-  // Hangman's pills (Jay, 2026-11-19): the answer's difficulty, and Hint keeping the pack and clue until
-  // it's pressed, which counts as a hint.
-  it('draws from the active player’s packs and settings, with the pack and clue behind Hint', async () => {
+  // Hangman's pills (Jay, 2026-11-19): the answer's difficulty, and its theme, the pack and clue, open
+  // from the start and never counted (Jay, 2026-12-16: Reveal Letter is the hint here).
+  it('draws from the active player’s packs and settings, with the pack and clue open', async () => {
     store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'jumble', key: 'length', value: 'long' }))
     store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: ['animals'] }))
     const screen = await renderScreen()
@@ -110,11 +108,8 @@ describe('JumbleScreen', () => {
     expect(drawJumbleRound).toHaveBeenCalledWith(['animals'], { answers: '5', length: 'long', timer: '60' })
     expect(screen.getByTestId('jumble-progress')).toHaveTextContent('Answer 1 of 5')
     expect(screen.getByLabelText('Difficulty: Easy')).toBeTruthy()
-    expect(screen.queryByText(/Test Pack/)).toBeNull()
-    expect(screen.queryByText(/About CAT/)).toBeNull()
-
-    await fireEvent.press(screen.getByLabelText('Show hint'))
     expect(screen.getByLabelText('Test Pack. About CAT')).toBeTruthy()
+    expect(screen.queryByLabelText('Show hint')).toBeNull()
   })
 
   it('moves tiles into the answer and back to the pool', async () => {
@@ -140,11 +135,8 @@ describe('JumbleScreen', () => {
     for (const id of [0, 1, 2]) expect(screen.getByTestId(`jumble-tile-${id}`)).toBeTruthy()
   })
 
-  // The Hint closes for each answer, as for each of Hangman's words (Jay, 2026-12-15: it stayed open for
-  // the round, showing every answer's clue for the one press).
-  it('moves to the next answer after a solved one, its Hint closed until pressed again', async () => {
+  it('moves to the next answer after a solved one, with its own clue', async () => {
     const screen = await renderScreen()
-    await fireEvent.press(screen.getByLabelText('Show hint'))
     jest.useFakeTimers()
 
     await pressTiles(screen, [0, 1, 2])
@@ -154,14 +146,12 @@ describe('JumbleScreen', () => {
     await nextWord()
 
     expect(screen.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
-    expect(screen.queryByLabelText('Test Pack. About DOG')).toBeNull()
-    await fireEvent.press(screen.getByLabelText('Show hint'))
     expect(screen.getByLabelText('Test Pack. About DOG')).toBeTruthy()
   })
 
   // The row holds the room the round's tallest clue needs from its first answer (PuzzleInfoRow's
-  // reserveFor), so the board never moves as a Hint opens or the next answer comes up.
-  it("holds room for every answer's open Hint", async () => {
+  // reserveFor), so the board never moves as the next answer comes up.
+  it("holds room for every answer's clue", async () => {
     const screen = await renderScreen()
 
     const room = within(screen.getByTestId('hint-room', { includeHiddenElements: true }))

@@ -841,7 +841,7 @@ describe('the puzzle games’ sessions', () => {
 // A puzzle game's waiting puzzle (utils/puzzleBoards.ts). The reducers only file what the board hands
 // them; what's in a board is the screens' and the sanitizer's.
 describe("the puzzle games' boards", () => {
-  const board = (id: string, elapsedMs = 0) => ({ id, options: { grid: 'small' }, elapsedMs, hints: 0, clueShown: false, progress: { board: { size: 1, grid: [['A']], words: [], packKey: 'p', packLabel: 'P' }, found: [] } })
+  const board = (id: string, elapsedMs = 0) => ({ id, options: { grid: 'small' }, elapsedMs, hints: 0, progress: { board: { size: 1, grid: [['A']], words: [], packKey: 'p', packLabel: 'P' }, found: [], revealed: [] } })
   const start = (id: string, playerKey = GUEST_PLAYER_KEY) => roundActions.startPuzzleBoard({ game: 'wordsearch', playerKey, board: board(id) })
   const slot = (state: RoundState, playerKey = GUEST_PLAYER_KEY) => state.puzzleBoards.wordsearch?.[playerKey]
 

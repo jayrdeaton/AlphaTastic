@@ -140,7 +140,9 @@ export const usePuzzleLoadout = (game: PuzzleGameId): GameLoadout => {
       <LoadoutPage host={host} covered={covered}>
         <View testID='loadout-options' style={styles.column}>
           <PuzzleGameArt game={game} width={ART_WIDTH} height={ART_HEIGHT} />
-          <View testID='puzzle-settings' style={styles.pickers}>
+          {/* Over the summary and the packs card while one of its menus is open, since the menu drops down
+            over them (zIndex only orders one parent's children), as Hangman's settings row is. */}
+          <View testID='puzzle-settings' style={[styles.pickers, host.openId !== null && optionIds.includes(host.openId) && styles.pickersOpen]}>
             {settings.map((setting) => (
               <PuzzleSettingPicker key={setting.key} id={`${SETTING_PICKER_PREFIX}${setting.key}`} host={host} setting={setting} value={valuesByKey[setting.key]} onChange={setOption} />
             ))}
@@ -154,7 +156,7 @@ export const usePuzzleLoadout = (game: PuzzleGameId): GameLoadout => {
         </View>
       </LoadoutPage>
     ),
-    [game, settings, valuesByKey, setOption, theme.colors.onSurfaceVariant, summary, selectedPacks, manifest.length, overallProgress, totalUnlocked, totalAvailable, openPacks]
+    [game, settings, optionIds, valuesByKey, setOption, theme.colors.onSurfaceVariant, summary, selectedPacks, manifest.length, overallProgress, totalUnlocked, totalAvailable, openPacks]
   )
 
   // Each seat's points in this game, once anyone has played a turn.
@@ -215,6 +217,7 @@ const NO_CONTROL = (): undefined => undefined
 const styles = StyleSheet.create({
   column: { alignItems: 'center', alignSelf: 'center', gap: GAP, maxWidth: MAX_PAGE_WIDTH, width: '100%' },
   pickers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
+  pickersOpen: { zIndex: 2 },
   summary: { flex: 1, textAlign: 'center' },
   summaryRow: { alignItems: 'center', alignSelf: 'stretch', flexDirection: 'row', gap: 8, marginTop: -GAP + 4 }
 })

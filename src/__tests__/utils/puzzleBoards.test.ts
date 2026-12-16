@@ -22,8 +22,8 @@ const grid = drawWordSearch([PACK], GRID, seeded(1)) as WordSearchBoard
 const round = drawJumbleRound([PACK], ROUND, seeded(2)) as JumbleRound
 const code = drawCryptogram([PACK], CODE, seeded(3)) as CryptogramBoard
 
-const saved = <P>(options: object, progress: P) => ({ id: 'a1', options: puzzleShapeOf(options), elapsedMs: 42_000, hints: 1, clueShown: true, progress })
-const wordSearch = (found = 0): SavedPuzzleBoard<'wordsearch'> => saved(GRID, { board: grid, found: grid.words.slice(0, found).map(({ id, start, end }) => ({ id, start, end })) })
+const saved = <P>(options: object, progress: P) => ({ id: 'a1', options: puzzleShapeOf(options), elapsedMs: 42_000, hints: 1, progress })
+const wordSearch = (found = 0, revealed: string[] = []): SavedPuzzleBoard<'wordsearch'> => saved(GRID, { board: grid, found: grid.words.slice(0, found).map(({ id, start, end }) => ({ id, start, end })), revealed })
 const jumble = (index = 0, placed = 0): SavedPuzzleBoard<'jumble'> => {
   const puzzle = round.puzzles[index]
   const slots = puzzle.tiles.slice(0, placed).reduce((next, tile) => placeJumbleTile(next, tile.id), emptyJumbleSlots(puzzle))
@@ -77,7 +77,7 @@ describe('pickUpPuzzleBoard', () => {
 
 describe('sanitizePuzzleBoards', () => {
   const seated = new Set([GUEST_PLAYER_KEY, 'guest-p2'])
-  const stored = { wordsearch: { [GUEST_PLAYER_KEY]: wordSearch(2) }, jumble: { 'profile-a': jumble(1, 2) }, cryptogram: { 'guest-p2': cryptogram(true) } }
+  const stored = { wordsearch: { [GUEST_PLAYER_KEY]: wordSearch(2, [grid.words[0].id, grid.words[3].id]) }, jumble: { 'profile-a': jumble(1, 2) }, cryptogram: { 'guest-p2': cryptogram(true) } }
 
   it('passes valid boards through, through JSON as redux-persist stores them', () => {
     expect(sanitizePuzzleBoards(JSON.parse(JSON.stringify(stored)), seated)).toEqual(stored)
@@ -95,6 +95,10 @@ describe('sanitizePuzzleBoards', () => {
       { ...wordSearch(), elapsedMs: -1 },
       { ...wordSearch(), progress: { ...wordSearch().progress, board: { ...grid, grid: grid.grid.slice(1) } } },
       { ...wordSearch(), progress: { ...wordSearch().progress, found: [{ id: 'nope', start: { row: 0, col: 0 }, end: { row: 0, col: 1 } }] } },
+      // Reveal Letter's circles: words on the grid, each once.
+      wordSearch(0, ['nope']),
+      wordSearch(0, [grid.words[0].id, grid.words[0].id]),
+      { ...wordSearch(), progress: { board: grid, found: [] } },
       // Every word found is a solved puzzle, which is never saved.
       wordSearch(grid.words.length)
     ]

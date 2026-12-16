@@ -50,15 +50,17 @@ describe("each game's rules", () => {
     expect(text).toMatch(/A point for every/)
   })
 
-  // Word Search has no Reveal Letter, so it never mentions one (it once said it was off during a turn).
-  it('says Reveal Letter is off during a turn only where there is one', () => {
-    expect(allLines(WORD_SEARCH_GAME_ID).join(' ')).not.toContain('Reveal Letter')
-    for (const game of [JUMBLE_GAME_ID, CRYPTOGRAM_GAME_ID] as const) expect(gameRulesFor(game, TOUCH).passAndPlay).toContain('Reveal Letter is off during a turn.')
+  // Reveal Letter is in all three puzzle games (Word Search's since 2026-12-16), and off in a turn.
+  it.each(PUZZLE_GAME_IDS)('says %s has Reveal Letter, off during a turn', (game) => {
+    expect(gameRulesFor(game, TOUCH).rules.join(' ')).toContain('Reveal Letter')
+    expect(gameRulesFor(game, TOUCH).passAndPlay).toContain('Reveal Letter is off during a turn.')
   })
 
-  // The Hint pill opens on the pack and the clue together (PuzzleInfoRow).
-  it.each(GAMES)("never says %s's Hint shows one thing and then another", (game) => {
-    expect(allLines(game).join(' ')).not.toMatch(/Hint shows[^.]*, then/)
+  // Only Hangman has a Hint to press, and it opens on the pack and the clue together (PuzzleInfoRow);
+  // the puzzle games show theirs from the start.
+  it('names Hint only in Hangman, never as one thing and then another', () => {
+    expect(allLines(HANGMAN_GAME_ID).join(' ')).not.toMatch(/Hint shows[^.]*, then/)
+    for (const game of PUZZLE_GAME_IDS) expect(allLines(game).join(' ')).not.toMatch(/\bHint\b/)
   })
 
   it('has each game say how it is won', () => {

@@ -196,8 +196,6 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   // The same count, current the moment a hint is taken: a hint that places the last letter solves the
   // puzzle in the same press, before the state above has caught up, and the stats must count it.
   const hintsRef = useRef(hints)
-  // Hangman's Hint pill: the pack, then the clue, once pressed.
-  const [clueShown, setClueShown] = useState(() => saved?.clueShown ?? false)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   // The solve's time, only while the board is in front of the player (PuzzleStopwatch).
   const [stopwatch] = useState(() => createPlayClock(saved?.elapsedMs))
@@ -221,7 +219,6 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
     setCode(null)
     setHints(0)
     hintsRef.current = 0
-    setClueShown(false)
     setElapsedMs(null)
     stopwatch.reset()
   }, [draw, stopwatch])
@@ -255,25 +252,19 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
     hintsRef.current += 1
     setHints((count) => count + 1)
   }, [])
-  // Opening the clue is a hint too, as Hangman's is.
-  const showClue = useCallback(() => {
-    setClueShown(true)
-    hintsRef.current += 1
-    setHints((count) => count + 1)
-  }, [])
 
   // Kept as it's played, until it's solved.
   useEffect(() => {
     if (!board || elapsedMs !== null) return
-    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, clueShown, progress: { board, guesses: code?.guesses ?? startingGuesses(board), locked: code?.locked ?? board.given } })
-  }, [slot, game, board, code, hints, clueShown, elapsedMs, stopwatch])
+    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, progress: { board, guesses: code?.guesses ?? startingGuesses(board), locked: code?.locked ?? board.given } })
+  }, [slot, game, board, code, hints, elapsedMs, stopwatch])
   const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
 
   if (!board) return <PuzzleUnavailable message='None of your selected packs has enough longer answers for a code.' onShown={turn?.onUnavailable} />
 
   const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
   return (
-    <PuzzleBoardFrame difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint} hintRevealed={clueShown} onRevealHint={showClue}>
+    <PuzzleBoardFrame difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint}>
       <View style={[styles.body, { paddingBottom: insets.bottom + 8 }]}>
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
         <CryptogramBoardView key={game.id} board={board} initial={game.id === saved?.id ? saved.progress : undefined} frozen={elapsedMs !== null || turnOver} canReveal={!turn} onSolved={handleSolved} onHint={handleHint} onProgress={handleProgress} />

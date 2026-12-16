@@ -27,7 +27,7 @@ jest.mock('@/effects/registry', () => {
 
 // The drag has its own suite (WordSearchGrid). Here a test reaches the screen's handler directly, with
 // the board the screen drew.
-let mockGrid: { board: WordSearchBoard; cellSize: number; disabled: boolean; onSelect: (start: GridCell, end: GridCell) => void }
+let mockGrid: { board: WordSearchBoard; cellSize: number; rings?: GridCell[]; disabled: boolean; onSelect: (start: GridCell, end: GridCell) => void }
 jest.mock('@/components/WordSearchGrid', () => ({
   WordSearchGrid: (props: typeof mockGrid) => {
     mockGrid = props
@@ -69,23 +69,24 @@ describe('WordSearchScreen', () => {
   describe('the saved puzzle', () => {
     const waiting = () => store.getState().round.puzzleBoards.wordsearch?.[GUEST_PLAYER_KEY]
 
-    it('picks a grid left part way back up, its words found and its time', async () => {
+    it('picks a grid left part way back up, its words found, its letters circled and its time', async () => {
       jest.useFakeTimers()
       const first = await renderScreen()
       const board = mockGrid.board
       await act(async () => jest.advanceTimersByTime(5_000))
       await findWord(0)
+      await fireEvent.press(first.getByText('Reveal Letter'))
       await first.unmount()
-      expect(waiting()).toMatchObject({ elapsedMs: 5_000, progress: { found: [expect.objectContaining({ id: board.words[0].id })] } })
+      expect(waiting()).toMatchObject({ elapsedMs: 5_000, hints: 1, progress: { found: [expect.objectContaining({ id: board.words[0].id })], revealed: [board.words[1].id] } })
 
       const again = await renderScreen()
       expect(mockGrid.board).toEqual(board)
       expect(again.getByTestId('word-search-progress')).toHaveTextContent(`1 of ${board.words.length} found`)
-      expect(again.getByLabelText('Show hint')).toBeTruthy()
+      expect(mockGrid.rings).toEqual([board.words[1].start])
       await act(async () => jest.advanceTimersByTime(3_000))
       for (let index = 1; index < board.words.length; index += 1) await findWord(index)
 
-      expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ solved: 1, bestTimeMs: 8_000 })
+      expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ solved: 1, bestTimeMs: 8_000, hints: 1 })
       expect(waiting()).toBeUndefined()
     })
 
@@ -148,34 +149,63 @@ describe('WordSearchScreen', () => {
     })
   })
 
-  // The grid's pack is behind Hint, as every game's is (Jay, 2026-12-15: it was always open here).
-  it('shows its words, none found, with the pack behind Hint', async () => {
-    const { getByLabelText, getByText, getByTestId, queryByText } = await renderScreen()
+  // The grid's theme is open at the top: the word list gives it away anyway (Jay, 2026-12-16).
+  it('shows its words, none found, with its pack open at the top and no Hint to press', async () => {
+    const { getByText, getByTestId, queryByLabelText } = await renderScreen()
 
-    expect(queryByText(mockGrid.board.packLabel)).toBeNull()
+    expect(getByText(mockGrid.board.packLabel)).toBeTruthy()
+    expect(queryByLabelText('Show hint')).toBeNull()
     expect(getByTestId('word-search-progress')).toHaveTextContent(`0 of ${mockGrid.board.words.length} found`)
     for (const word of mockGrid.board.words) expect(getByTestId(`word-search-word-${word.id}`)).toHaveTextContent(word.answer)
-
-    await fireEvent.press(getByLabelText('Show hint'))
-    expect(getByText(mockGrid.board.packLabel)).toBeTruthy()
+    expect(mockGrid.rings).toEqual([])
   })
 
-  it('counts the Hint on the solved card and in the stats', async () => {
-    const { getByLabelText, getByText } = await renderScreen()
+  // Its hint is Reveal Letter: the first letter of the next word in the list not found yet, circled.
+  it('circles the first letter of the next word not found on each Reveal Letter, and names its place', async () => {
+    const { getByText, getByLabelText } = await renderScreen()
+    const [first, second, third] = mockGrid.board.words
+
+    await fireEvent.press(getByText('Reveal Letter'))
+    expect(mockGrid.rings).toEqual([first.start])
+    expect(getByLabelText(`${first.answer}, starts at row ${first.start.row + 1}, column ${first.start.col + 1}`)).toBeTruthy()
+
+    await findWord(1)
+    await fireEvent.press(getByText('Reveal Letter'))
+    expect(mockGrid.rings).toEqual([first.start, third.start])
+    expect(getByLabelText(`${second.answer}, found`)).toBeTruthy()
+
+    await findWord(0)
+    expect(mockGrid.rings).toEqual([third.start])
+    expect(getByLabelText(`${first.answer}, found`)).toBeTruthy()
+  })
+
+  it('turns Reveal Letter off once every word left is circled', async () => {
+    store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'wordsearch', key: 'grid', value: 'small' }))
+    const { getByRole } = await renderScreen()
+
+    for (let press = 0; press < 8; press += 1) await fireEvent.press(getByRole('button', { name: 'Reveal Letter' }))
+
+    expect(mockGrid.rings).toHaveLength(8)
+    expect(getByRole('button', { name: 'Reveal Letter' })).toBeDisabled()
+  })
+
+  it('counts each Reveal Letter on the solved card and in the stats', async () => {
+    const { getByText } = await renderScreen()
     jest.useFakeTimers()
-    await fireEvent.press(getByLabelText('Show hint'))
+    await fireEvent.press(getByText('Reveal Letter'))
+    await fireEvent.press(getByText('Reveal Letter'))
 
     await findAll()
     await act(async () => jest.advanceTimersByTime(2000))
 
-    expect(getByText(new RegExp(`You found all ${mockGrid.board.words.length} with 1 hint in`))).toBeTruthy()
-    expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ solved: 1, hints: 1 })
+    expect(getByText(new RegExp(`You found all ${mockGrid.board.words.length} with 2 hints in`))).toBeTruthy()
+    expect(store.getState().puzzleStats.device.wordsearch).toMatchObject({ solved: 1, hints: 2 })
   })
 
-  it('closes the Hint again for the next grid', async () => {
-    const { getByLabelText, getByText, queryByText } = await renderScreen()
+  it('starts the next grid with nothing circled', async () => {
+    const { getByText } = await renderScreen()
     jest.useFakeTimers()
-    await fireEvent.press(getByLabelText('Show hint'))
+    await fireEvent.press(getByText('Reveal Letter'))
     const first = mockGrid.board
 
     await findAll()
@@ -183,8 +213,8 @@ describe('WordSearchScreen', () => {
     await fireEvent.press(getByText('Next Puzzle'))
 
     expect(mockGrid.board).not.toBe(first)
-    expect(queryByText(mockGrid.board.packLabel)).toBeNull()
-    expect(getByLabelText('Show hint')).toBeTruthy()
+    expect(mockGrid.rings).toEqual([])
+    expect(getByText('Reveal Letter')).toBeTruthy()
   })
 
   it("builds the grid from the active player's settings", async () => {
@@ -322,6 +352,8 @@ describe('WordSearchScreen', () => {
       jest.useFakeTimers()
       const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
       expect(screen.getByTestId('puzzle-turn-clock')).toHaveTextContent('0:30')
+      // Circling letter after letter would win the race.
+      expect(screen.queryByText('Reveal Letter')).toBeNull()
 
       await findWord(0)
       await act(async () => jest.advanceTimersByTime(30_000))

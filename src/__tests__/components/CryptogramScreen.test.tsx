@@ -80,18 +80,16 @@ describe('CryptogramScreen', () => {
     expect(jest.mocked(drawCryptogram).mock.calls[0][1]).toEqual({ length: 'medium', headStart: '5', timer: '180' })
   })
 
-  // Hangman's pills (Jay, 2026-11-19): the answer's difficulty, and Hint keeping the pack and clue until
-  // it's pressed.
-  it('shows the coded answer and the given letter, with the pack and clue behind Hint', async () => {
+  // Hangman's pills (Jay, 2026-11-19): the answer's difficulty, and its theme, the pack and clue, open
+  // from the start and never counted (Jay, 2026-12-16: Reveal Letter is the hint here).
+  it('shows the coded answer and the given letter, with the pack and clue open', async () => {
     const screen = await renderScreen()
 
     expect(screen.getByLabelText('Code letter K, written as R')).toBeTruthy()
     expect(screen.getByLabelText('Code letter L, empty')).toBeTruthy()
     expect(screen.getByLabelText('Difficulty: Medium')).toBeTruthy()
-    expect(screen.queryByText(/An animal/)).toBeNull()
-
-    await fireEvent.press(screen.getByLabelText('Show hint'))
     expect(screen.getByLabelText('Test Pack. An animal')).toBeTruthy()
+    expect(screen.queryByLabelText('Show hint')).toBeNull()
   })
 
   it('writes into the selected code letter and moves to the next open one', async () => {
@@ -135,10 +133,10 @@ describe('CryptogramScreen', () => {
     const screen = await renderScreen()
     jest.useFakeTimers()
 
-    await fireEvent.press(screen.getByLabelText('Show hint'))
     await fireEvent.press(screen.getByText('Reveal Letter'))
     expect(screen.getByLabelText('Code letter L, written as E')).toBeTruthy()
-    await typeLetters(screen, 'DFOX')
+    await fireEvent.press(screen.getByText('Reveal Letter'))
+    await typeLetters(screen, 'FOX')
     expect(mockHaptics.win).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('fireworks')).toBeTruthy()
 

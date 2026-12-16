@@ -12,7 +12,8 @@ import type { FoundWord, GridCell, PlacedWord, WordSearchBoard } from './wordSea
 
 // Where each game's puzzle stands. Jumble's slots and locked letters are the answer on the board's
 // (`index`); Cryptogram's are every code letter's.
-export type WordSearchProgress = { board: WordSearchBoard; found: FoundWord[] }
+// Word Search's `revealed` are the words Reveal Letter has circled the first letter of, in order.
+export type WordSearchProgress = { board: WordSearchBoard; found: FoundWord[]; revealed: string[] }
 export type JumbleProgress = { round: JumbleRound; index: number; slots: JumbleSlots; locked: number[] }
 export type CryptogramProgress = { board: CryptogramBoard; guesses: CryptogramGuesses; locked: string[] }
 export type PuzzleProgressByGame = { [WORD_SEARCH_GAME_ID]: WordSearchProgress; [JUMBLE_GAME_ID]: JumbleProgress; [CRYPTOGRAM_GAME_ID]: CryptogramProgress }
@@ -25,9 +26,8 @@ export type SavedPuzzleBoard<G extends PuzzleGameId = PuzzleGameId> = {
   options: Record<string, string>
   // The solve's time so far, only while the board was in front of the player (PuzzleStopwatch).
   elapsedMs: number
-  // Reveal Letter presses and clues opened, and whether the clue is open (Hangman's Hint pill).
+  // Reveal Letter presses.
   hints: number
-  clueShown: boolean
   progress: PuzzleProgressByGame[G]
 }
 export type AnySavedPuzzleBoard = { [G in PuzzleGameId]: SavedPuzzleBoard<G> }[PuzzleGameId]
@@ -88,7 +88,7 @@ const isCell = (value: unknown, size: number): value is GridCell => isRecord(val
 const cell = ({ row, col }: GridCell): GridCell => ({ row, col })
 
 const sanitizeWordSearch = (value: Record<string, unknown>): WordSearchProgress | null => {
-  const { board, found } = value
+  const { board, found, revealed } = value
   if (!isRecord(board)) return null
   const { size, grid, words, packKey, packLabel } = board
   if (!isCount(size) || size === 0 || size > MAX_GRID || !isString(packKey) || !isString(packLabel)) return null
@@ -107,7 +107,8 @@ const sanitizeWordSearch = (value: Record<string, unknown>): WordSearchProgress 
     kept.push({ id: item.id, start: cell(item.start), end: cell(item.end) })
   }
   if (!isUnique(kept.map((item) => item.id)) || kept.length >= placed.length) return null
-  return { board: { size, grid: grid.map((row: string[]) => [...row]), words: placed, packKey, packLabel }, found: kept }
+  if (!isStringList(revealed) || !isUnique(revealed) || !revealed.every((id) => ids.includes(id))) return null
+  return { board: { size, grid: grid.map((row: string[]) => [...row]), words: placed, packKey, packLabel }, found: kept, revealed: [...revealed] }
 }
 
 const sanitizeJumblePuzzle = (value: unknown): JumblePuzzle | null => {
@@ -159,10 +160,10 @@ const SANITIZERS: { [G in PuzzleGameId]: (value: Record<string, unknown>) => Puz
 }
 
 const sanitizeBoard = <G extends PuzzleGameId>(game: G, value: unknown): SavedPuzzleBoard<G> | null => {
-  if (!isRecord(value) || !isString(value.id) || value.id.length === 0 || !isRecord(value.options) || !isCount(value.elapsedMs) || !isCount(value.hints) || typeof value.clueShown !== 'boolean' || !isRecord(value.progress)) return null
+  if (!isRecord(value) || !isString(value.id) || value.id.length === 0 || !isRecord(value.options) || !isCount(value.elapsedMs) || !isCount(value.hints) || !isRecord(value.progress)) return null
   const progress = SANITIZERS[game](value.progress)
   if (!progress) return null
-  return { id: value.id, options: puzzleShapeOf(value.options), elapsedMs: value.elapsedMs, hints: value.hints, clueShown: value.clueShown, progress }
+  return { id: value.id, options: puzzleShapeOf(value.options), elapsedMs: value.elapsedMs, hints: value.hints, progress }
 }
 
 // Every game's boards that check out, under a key a player could have, a guest seat's only while its

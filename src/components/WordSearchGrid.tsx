@@ -2,7 +2,7 @@ import { JSX, memo, useLayoutEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { useTheme } from 'react-native-paper'
-import Svg, { Line, Path } from 'react-native-svg'
+import Svg, { Circle, Line, Path } from 'react-native-svg'
 
 import { glyphWidth, sketchGlyphPath } from '@/modes/shared/sketchLetter'
 import { type FoundWord, type GridCell, snapWordSearchSelection, wordSearchCellAt, type WordSearchGrid as Board } from '@/utils/wordSearch'
@@ -13,6 +13,8 @@ export type WordSearchGridProps = {
   board: Pick<Board, 'size' | 'grid'>
   cellSize: number
   found: readonly FoundWord[]
+  // The first letters Reveal Letter has circled, of words not found yet.
+  rings?: readonly GridCell[]
   disabled: boolean
   onSelect: (start: GridCell, end: GridCell) => void
 }
@@ -21,6 +23,8 @@ const LETTER_HEIGHT = 0.58
 const BAND_WIDTH = 0.76
 const FOUND_OPACITY = 0.38
 const SELECTION_OPACITY = 0.55
+const RING_RADIUS = 0.42
+const RING_FILL_OPACITY = 0.28
 
 const sameCell = (a: GridCell, b: GridCell) => a.row === b.row && a.col === b.col
 
@@ -87,8 +91,10 @@ const createSelectionPan = ({ cellSize, size, disabled, onChange }: SelectionPan
   return { gesture, setOnSelect }
 }
 
+const NO_RINGS: readonly GridCell[] = []
+
 // The grid. Only the band under the finger changes during a drag.
-export const WordSearchGrid = memo(({ board, cellSize, found, disabled, onSelect }: WordSearchGridProps): JSX.Element => {
+export const WordSearchGrid = memo(({ board, cellSize, found, rings = NO_RINGS, disabled, onSelect }: WordSearchGridProps): JSX.Element => {
   const theme = useTheme()
   const { size, grid } = board
   const side = cellSize * size
@@ -105,6 +111,10 @@ export const WordSearchGrid = memo(({ board, cellSize, found, disabled, onSelect
         <Svg width={side} height={side} style={StyleSheet.absoluteFill} pointerEvents='none'>
           {found.map((word, i) => (
             <Band key={word.id} testID={`word-search-found-${word.id}`} start={word.start} end={word.end} cellSize={cellSize} color={foundColors[i % foundColors.length]} opacity={FOUND_OPACITY} />
+          ))}
+          {/* In the Hint pill's color, as the word's chip in the list is. */}
+          {rings.map(({ row, col }) => (
+            <Circle key={`${row}:${col}`} testID={`word-search-ring-${row}-${col}`} cx={(col + 0.5) * cellSize} cy={(row + 0.5) * cellSize} r={cellSize * RING_RADIUS} fill={theme.colors.tertiary} fillOpacity={RING_FILL_OPACITY} stroke={theme.colors.tertiary} strokeWidth={Math.max(2, cellSize * 0.09)} />
           ))}
           {selection ? <Band testID='word-search-selection' start={selection.start} end={selection.end} cellSize={cellSize} color={theme.colors.primary} opacity={SELECTION_OPACITY} /> : null}
         </Svg>

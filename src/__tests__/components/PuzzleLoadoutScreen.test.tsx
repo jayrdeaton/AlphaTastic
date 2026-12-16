@@ -1,7 +1,7 @@
 import { profilesActions } from '@tastic/profile'
 import { fireEvent, render } from '@testing-library/react-native'
 import { router } from 'expo-router'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 
 import { CRYPTOGRAM_GAME_ID, JUMBLE_GAME_ID, type PuzzleGameId, WORD_SEARCH_GAME_ID } from '@/constants/games'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
@@ -52,6 +52,19 @@ describe('the setup pages', () => {
 
       await fireEvent.press(screen.getByLabelText('READY?'))
       expect(router.push).toHaveBeenCalledWith(puzzleGameHref(game))
+    })
+
+    // A setting's menu drops down over the summary and the packs card, which come after it: caught on the
+    // web (2026-12-16), where the menu drew under the packs card and a tap on Large opened Choose Packs.
+    it('lifts its settings over the rest of the page while a menu is open', async () => {
+      const screen = await renderPuzzleGame(WORD_SEARCH_GAME_ID)
+      const rowZIndex = () => StyleSheet.flatten(screen.getByTestId('puzzle-settings').props.style).zIndex
+
+      expect(rowZIndex()).toBeUndefined()
+      await fireEvent.press(screen.getByLabelText('GRID, MEDIUM'))
+      expect(rowZIndex()).toBe(2)
+      await fireEvent.press(screen.getByLabelText('GRID, MEDIUM'))
+      expect(rowZIndex()).toBeUndefined()
     })
 
     // Pass & Play (Jay, 2026-11-29): a race against the clock for points, each game its own session at
@@ -191,7 +204,7 @@ describe('the setup pages', () => {
           roundActions.startPuzzleBoard({
             game: WORD_SEARCH_GAME_ID,
             playerKey,
-            board: { id: 'left', options: puzzleShapeOf(PUZZLE_GAME_SETUP[WORD_SEARCH_GAME_ID].defaults), elapsedMs: 30_000, hints: 0, clueShown: false, progress: { board: grid, found: grid.words.slice(0, found).map(({ id, start, end }) => ({ id, start, end })) } }
+            board: { id: 'left', options: puzzleShapeOf(PUZZLE_GAME_SETUP[WORD_SEARCH_GAME_ID].defaults), elapsedMs: 30_000, hints: 0, progress: { board: grid, found: grid.words.slice(0, found).map(({ id, start, end }) => ({ id, start, end })), revealed: [] } }
           })
         )
       const waiting = () => store.getState().round.puzzleBoards[WORD_SEARCH_GAME_ID]?.[GUEST_PLAYER_KEY]

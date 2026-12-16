@@ -134,31 +134,31 @@ export const PuzzleTurnClock = ({ durationMs, running, onTimeUp, remainingRef }:
 }
 
 // The band the pills sit in under the corners (PuzzleInfoRow's hintSlot: 15 above, at least 38 tall, 4
-// below), held open when there are no pills, so every board starts at the same place. A clue that wraps
-// once its Hint is open makes the band taller from the start (PuzzleInfoRow's room).
+// below), held open when there are no pills, so every board starts at the same place. A theme whose clue
+// wraps makes the band taller (PuzzleInfoRow's room).
 export const PUZZLE_TOP_HEIGHT = 57
 
-type PuzzleBoardFrameProps = Partial<Pick<PuzzleInfoRowProps, 'difficultyTier' | 'packLabel' | 'hint' | 'reserveFor' | 'hintRevealed' | 'onRevealHint'>> & { children: ReactNode }
+type PuzzleBoardFrameProps = Partial<Pick<PuzzleInfoRowProps, 'difficultyTier' | 'packLabel' | 'hint' | 'reserveFor'>> & { children: ReactNode }
 
 // A puzzle game's board, framed as Hangman's is (Jay, 2026-11-19): the back arrow and the Settings cog in
-// the corners, and between them Hangman's pills, the answer's difficulty and Hint (the pack, then the
-// clue, once pressed), in place of a title and a New puzzle button. Back goes to the setup screen, the
-// puzzle saved as it stands (Ready picks it back up, New Puzzle there abandons it). The board sits in
-// the game's column; the corners are the screen's, as on Hangman's board.
-export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, reserveFor, hintRevealed = false, onRevealHint, children }: PuzzleBoardFrameProps): JSX.Element => {
+// the corners, and between them Hangman's pills, the answer's difficulty and the puzzle's theme (its pack
+// and any clue), in place of a title and a New puzzle button. The theme is open from the start and never
+// counted (Jay, 2026-12-16): in these games the hint is Reveal Letter, on the board. Back goes to the
+// setup screen, the puzzle saved as it stands (Ready picks it back up, New Puzzle there abandons it). The
+// board sits in the game's column; the corners are the screen's, as on Hangman's board.
+export const PuzzleBoardFrame = ({ difficultyTier, packLabel, hint, reserveFor, children }: PuzzleBoardFrameProps): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const guideCovering = useGuideCovering()
   const openSettings = useCallback(() => setSettingsOpen(true), [])
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
-  const noop = useCallback(() => undefined, [])
   return (
     <BoardCoveredContext.Provider value={settingsOpen || guideCovering}>
       <View style={styles.screen}>
         <View style={[styles.screen, gameShell, { paddingTop: insets.top }]}>
           <View style={styles.top}>
-            <PuzzleInfoRow difficultyTier={difficultyTier} packLabel={packLabel} hint={hint} reserveFor={reserveFor} hintRevealed={hintRevealed} onRevealHint={onRevealHint ?? noop} />
+            <PuzzleInfoRow difficultyTier={difficultyTier} packLabel={packLabel} hint={hint} reserveFor={reserveFor} />
           </View>
           {children}
         </View>

@@ -42,8 +42,11 @@ export type PuzzleInfoRowProps = {
   // Every board this row will show before it's remounted (a Jumble round's answers), so it holds the
   // room the tallest needs with its Hint open; this board alone when left out.
   reserveFor?: readonly PuzzleInfoRoom[]
-  hintRevealed: boolean
-  onRevealHint: () => void
+  // Hangman's Hint: the pill starts closed, and a press opens it (which counts as a hint). Without
+  // onRevealHint the pill is the puzzle's theme, open from the start and never counted: the puzzle
+  // games' (Jay, 2026-12-16), whose hint is Reveal Letter on the board.
+  hintRevealed?: boolean
+  onRevealHint?: () => void
   // Game.tsx's own gameReady. See Keyboard.tsx's identical `started` prop comment for the shared
   // convention. Defaults true so a row mounted without wiring the real signal still gets a plain
   // on-mount entrance rather than sitting permanently hidden.
@@ -52,7 +55,7 @@ export type PuzzleInfoRowProps = {
 
 const hintSegmentsOf = (packLabel: string | undefined, hint: string | undefined): string[] => [packLabel ? formatCatalogLabel(packLabel) : undefined, hint].filter((segment): segment is string => Boolean(segment))
 
-export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, hintRevealed, onRevealHint, started = true }: PuzzleInfoRowProps): JSX.Element | null => {
+export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, hintRevealed = false, onRevealHint, started = true }: PuzzleInfoRowProps): JSX.Element | null => {
   const theme = useTheme()
   const tertiaryColor = theme.colors.tertiary
   // The hint pill is FILLED with tertiary and draws its icon/text in onTertiary, rather than
@@ -133,7 +136,16 @@ export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, hin
                 <Text style={[styles.pillTextStrong, { color: difficultyOnVibrantColors[difficultyTier] }]}>{DIFFICULTY_LABELS[difficultyTier]}</Text>
               </View>
             ) : null}
-            {hasHintContent ? (
+            {hasHintContent && !onRevealHint ? (
+              <View testID='puzzle-theme' accessibilityLabel={hintAccessibilityLabel} style={[styles.pill, { backgroundColor: tertiaryColor, borderColor: tertiaryColor }]}>
+                <View style={styles.hintPill}>
+                  <Icon source='lightbulb-on' size={15} color={onTertiaryColor} />
+                  <Text style={[styles.pillText, { color: onTertiaryColor }]} numberOfLines={2}>
+                    {hintSegments.join('  |  ')}
+                  </Text>
+                </View>
+              </View>
+            ) : hasHintContent ? (
               // One persistent TouchableRipple across both states (not a View/TouchableRipple
               // swap keyed on hintRevealed) - swapping component type on press unmounts the
               // touchable mid-gesture, tearing down the native view its ripple/underlay

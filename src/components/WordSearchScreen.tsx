@@ -1,4 +1,5 @@
-import { JSX, useCallback, useEffect, useRef, useState } from 'react'
+import { Button } from '@rific/feedback-press'
+import { JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -27,14 +28,20 @@ const GUTTER = 16
 const WORD_ROW_HEIGHT = 26
 const WORD_COLUMNS = 2
 const PROGRESS_HEIGHT = 36
+// Reveal Letter under the list: Paper's 40pt button and the gap above it.
+const ACTIONS_HEIGHT = 52
 
 // A prototype of Word Search, built to find out whether grids themed by the packs are fun. A grid comes
 // from one of the active player's selected packs, and their settings set its size and directions
 // (see wordSearch.ts). It's saved as it's played (usePuzzleSlot): leaving keeps it for later, and the
 // next board picks it back up.
 //
+// Its hint is Reveal Letter (Jay, 2026-12-16: the Hint pill only ever held the pack, which the word list
+// gives away): each press circles the first letter of the next word in the list not found yet, and
+// picks that word out in the list, so it's still the player's to find which way it runs.
+//
 // A Pass & Play turn (`turn`, see PuzzlePnpRound) is a race: a point for every word found before the
-// turn player's timer runs out, and finding them all ends it early.
+// turn player's timer runs out, and finding them all ends it early. Reveal Letter is off during one.
 export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
@@ -52,9 +59,7 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const [saved] = useState(() => slot.pickUp(options, selectedPackKeys))
   const [game, setGame] = useState<Game>(() => (saved ? { id: saved.id, board: saved.progress.board, options: saved.options } : draw()))
   const [found, setFound] = useState<FoundWord[]>(() => saved?.progress.found ?? [])
-  // Hangman's Hint pill, holding the grid's pack once pressed, which counts as a hint as it does in every
-  // game (Jay, 2026-12-15: "Hint should behave the same in every game"; until then it was always open).
-  const [clueShown, setClueShown] = useState(() => saved?.clueShown ?? false)
+  const [revealed, setRevealed] = useState<string[]>(() => saved?.progress.revealed ?? [])
   const [hints, setHints] = useState(() => saved?.hints ?? 0)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   // The solve's time, only while the board is in front of the player (PuzzleStopwatch).
@@ -79,7 +84,7 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const newPuzzle = useCallback(() => {
     setGame(draw())
     setFound([])
-    setClueShown(false)
+    setRevealed([])
     setHints(0)
     setElapsedMs(null)
     stopwatch.reset()
@@ -88,13 +93,20 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   // Kept as it's played, until it's solved.
   useEffect(() => {
     if (!board || elapsedMs !== null) return
-    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, clueShown, progress: { board, found } })
-  }, [slot, game, board, found, hints, clueShown, elapsedMs, stopwatch])
+    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, progress: { board, found, revealed } })
+  }, [slot, game, board, found, revealed, hints, elapsedMs, stopwatch])
   const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
-  const showClue = useCallback(() => {
-    setClueShown(true)
+
+  const foundIds = useMemo(() => new Set(found.map(({ id }) => id)), [found])
+  // The words circled and not found yet, and the next one Reveal Letter would circle.
+  const rings = useMemo(() => (board?.words ?? []).filter((word) => revealed.includes(word.id) && !foundIds.has(word.id)), [board, revealed, foundIds])
+  const ringCells = useMemo(() => rings.map(({ start }) => start), [rings])
+  const nextToReveal = board?.words.find((word) => !foundIds.has(word.id) && !revealed.includes(word.id))
+  const handleReveal = useCallback(() => {
+    if (!nextToReveal) return
+    setRevealed((current) => [...current, nextToReveal.id])
     setHints((count) => count + 1)
-  }, [])
+  }, [nextToReveal])
 
   const handleSelect = useCallback(
     (start: GridCell, end: GridCell) => {
@@ -136,31 +148,42 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const { size, words } = board
   const width = measured?.width ?? Math.min(window.width, COLUMN_MAX_WIDTH)
   const height = measured?.height ?? window.height - insets.top - insets.bottom - PUZZLE_TOP_HEIGHT
-  const listHeight = Math.ceil(words.length / WORD_COLUMNS) * WORD_ROW_HEIGHT + PROGRESS_HEIGHT + (turn ? PUZZLE_CLOCK_HEIGHT : 0)
+  const listHeight = Math.ceil(words.length / WORD_COLUMNS) * WORD_ROW_HEIGHT + PROGRESS_HEIGHT + (turn ? PUZZLE_CLOCK_HEIGHT : ACTIONS_HEIGHT)
   const cellSize = Math.max(16, Math.floor(Math.min(width - GUTTER * 2, height - listHeight) / size))
-  const foundIds = new Set(found.map(({ id }) => id))
 
   return (
-    // The grid's theme is its pack, in Hangman's Hint pill.
-    <PuzzleBoardFrame packLabel={board.packLabel} hintRevealed={clueShown} onRevealHint={showClue}>
+    // The grid's theme is its pack, open at the top.
+    <PuzzleBoardFrame packLabel={board.packLabel}>
       <View style={[styles.body, { paddingBottom: insets.bottom }]}>
         <View style={styles.fill} onLayout={handleLayout}>
           <View style={styles.centered}>
             {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!solved} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
-            <WordSearchGrid board={board} cellSize={cellSize} found={found} disabled={solved} onSelect={handleSelect} />
+            <WordSearchGrid board={board} cellSize={cellSize} found={found} rings={ringCells} disabled={solved} onSelect={handleSelect} />
             <Text testID='word-search-progress' variant='labelLarge' style={[styles.progress, { color: theme.colors.onSurfaceVariant }]}>
               {found.length} of {words.length} found
             </Text>
             <View style={[styles.words, { width: cellSize * size }]}>
               {words.map((word) => {
                 const isFound = foundIds.has(word.id)
+                const isRinged = !isFound && revealed.includes(word.id)
+                const label = isFound ? `${word.answer}, found` : isRinged ? `${word.answer}, starts at row ${word.start.row + 1}, column ${word.start.col + 1}` : word.answer
+                const color = isFound ? theme.colors.onSurfaceVariant : isRinged ? theme.colors.onTertiary : theme.colors.onSurface
                 return (
-                  <Text key={word.id} testID={`word-search-word-${word.id}`} variant='bodyMedium' numberOfLines={1} accessibilityLabel={isFound ? `${word.answer}, found` : word.answer} style={[styles.word, { color: isFound ? theme.colors.onSurfaceVariant : theme.colors.onSurface }, isFound && styles.wordFound]}>
-                    {word.answer}
-                  </Text>
+                  <View key={word.id} style={styles.wordCell}>
+                    <Text testID={`word-search-word-${word.id}`} variant='bodyMedium' numberOfLines={1} accessibilityLabel={label} style={[styles.word, { color }, isFound && styles.wordFound, isRinged && [styles.wordRinged, { backgroundColor: theme.colors.tertiary }]]}>
+                      {word.answer}
+                    </Text>
+                  </View>
                 )
               })}
             </View>
+            {turn ? null : (
+              <View style={styles.actions}>
+                <Button mode='outlined' icon='format-letter-case' onPress={handleReveal} disabled={solved || !nextToReveal}>
+                  Reveal Letter
+                </Button>
+              </View>
+            )}
           </View>
         </View>
       </View>
@@ -172,11 +195,15 @@ export const WordSearchScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
 }
 
 const styles = StyleSheet.create({
+  actions: { paddingTop: ACTIONS_HEIGHT - 40 },
   body: { flex: 1 },
   centered: { alignItems: 'center' },
   fill: { flex: 1, justifyContent: 'center' },
   progress: { lineHeight: PROGRESS_HEIGHT },
-  word: { lineHeight: WORD_ROW_HEIGHT, paddingRight: 8, width: `${100 / WORD_COLUMNS}%` },
+  word: { alignSelf: 'flex-start', lineHeight: WORD_ROW_HEIGHT, maxWidth: '100%' },
+  wordCell: { paddingRight: 8, width: `${100 / WORD_COLUMNS}%` },
   wordFound: { opacity: 0.6, textDecorationLine: 'line-through' },
+  // Picked out in the Hint pill's colors, its text where it was.
+  wordRinged: { borderRadius: 6, marginLeft: -6, overflow: 'hidden', paddingHorizontal: 6 },
   words: { flexDirection: 'row', flexWrap: 'wrap' }
 })

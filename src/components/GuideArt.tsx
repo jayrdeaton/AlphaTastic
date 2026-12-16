@@ -117,14 +117,22 @@ export const GuideScramble = (): JSX.Element => (
   </Art>
 )
 
-// Jumble: its Hint pill (PuzzleInfoRow's) over its Reveal Letter button.
+// Jumble: an answer with its first letter fixed by Reveal Letter (JumbleScreen's fixed slot), over the
+// button.
 export const GuideHelp = (): JSX.Element => {
   const { colors } = useTheme()
   return (
     <Art gap={10}>
-      <View style={[styles.pill, { backgroundColor: colors.tertiary }]}>
-        <Icon source='lightbulb-outline' size={15} color={colors.onTertiary} />
-        <Text style={[styles.hint, { color: colors.onTertiary }]}>Hint</Text>
+      <View style={styles.row}>
+        {[...'L   '].map((letter, i) =>
+          letter === ' ' ? (
+            <View key={i} style={[styles.slot, { borderColor: colors.outline }]} />
+          ) : (
+            <View key={i} style={[styles.slot, { backgroundColor: colors.surfaceVariant, borderColor: colors.outline }]}>
+              <SketchGlyph letter={letter} size={CELL - 2} color={colors.onSurfaceVariant} />
+            </View>
+          )
+        )}
       </View>
       <View style={[styles.pill, styles.button, { borderColor: colors.outline }]}>
         <Icon source='format-letter-case' size={18} color={colors.primary} />
@@ -187,12 +195,12 @@ const styles = StyleSheet.create({
   direction: { alignItems: 'center', justifyContent: 'center' },
   directions: { flexDirection: 'row' },
   faded: { opacity: 0.4 },
-  hint: { fontSize: 13 },
   key: { alignItems: 'center', borderRadius: 6, height: KEY, justifyContent: 'center', width: KEY },
   pill: { alignItems: 'center', borderRadius: 20, flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingVertical: 6 },
   pip: { borderRadius: 6, height: 12, width: 12 },
   player: { alignItems: 'center', borderRadius: PLAYER / 2, height: PLAYER, justifyContent: 'center', width: PLAYER },
   players: { alignItems: 'center', flexDirection: 'row', gap: 12 },
   playersChip: { borderWidth: 2 },
-  row: { flexDirection: 'row', gap: 6 }
+  row: { flexDirection: 'row', gap: 6 },
+  slot: { alignItems: 'center', borderRadius: 6, borderWidth: 2, height: CELL + 4, justifyContent: 'center', width: CELL + 4 }
 })

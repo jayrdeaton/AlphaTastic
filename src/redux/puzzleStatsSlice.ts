@@ -18,7 +18,7 @@ export type PuzzleGameStats = {
   // Every solve's time added up, for the average, and the fastest.
   solveTimeMs: number
   bestTimeMs: number | null
-  // Reveal Letter presses (Jumble and Cryptogram) and Hint pills opened, on the puzzles solved.
+  // Reveal Letter presses, on the puzzles solved.
   hints: number
   turns: number
   points: number

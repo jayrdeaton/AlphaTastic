@@ -114,6 +114,23 @@ describe('PuzzleInfoRow hint room', () => {
     expect(within(screen.getByTestId('hint-room', { includeHiddenElements: true })).getAllByText('Theme | Superheroes  |  Comics', { includeHiddenElements: true })).toHaveLength(1)
   })
 
+  // The puzzle games' theme (Jay, 2026-12-16): with nothing to call when pressed, the pill is open from
+  // the start, read as the pack and clue, with no Hint to press.
+  it('shows the theme open, not as a button, without onRevealHint', async () => {
+    const screen = await render(
+      <Provider statusBar={false}>
+        <PuzzleInfoRow difficultyTier='medium' packLabel='Theme Superheroes' hint='Comics' />
+      </Provider>
+    )
+
+    const theme = screen.getByTestId('puzzle-theme')
+    expect(theme.props.accessibilityLabel).toBe('Theme | Superheroes. Comics')
+    expect(theme.props.accessibilityRole).toBeUndefined()
+    expect(screen.getByText('Theme | Superheroes  |  Comics')).toBeTruthy()
+    expect(screen.queryByText('Hint')).toBeNull()
+    expect(screen.queryByLabelText('Show hint')).toBeNull()
+  })
+
   it('holds room for every board in reserveFor, the tallest deciding the band', async () => {
     const screen = await renderRow({
       reserveFor: [
