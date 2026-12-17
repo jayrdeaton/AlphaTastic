@@ -15,6 +15,8 @@ export type WipeInProps = {
   bleed?: number
   style?: StyleProp<ViewStyle>
   testID?: string
+  // Its box, bleed included, as it's laid out (Jumble's drag reads where each tile and blank sits).
+  onLayout?: (event: LayoutChangeEvent) => void
   children: ReactNode
 }
 
@@ -24,7 +26,7 @@ export type WipeInProps = {
 // moves: a box clips it, slid out to the left by the part not shown yet, and the piece inside slides back
 // by the same, so it stays put while the box's right edge sweeps across it. Transforms, not a width, so
 // it's the same on the web and on a device. It stays hidden until its box is measured.
-export const WipeIn = ({ enabled = true, start = true, delayMs = 0, durationMs = DRAW_MS, bleed = 0, style, testID, children }: WipeInProps): JSX.Element => {
+export const WipeIn = ({ enabled = true, start = true, delayMs = 0, durationMs = DRAW_MS, bleed = 0, style, testID, onLayout, children }: WipeInProps): JSX.Element => {
   const progress = useSharedValue(enabled ? 0 : 1)
   const [width, setWidth] = useState(0)
   useEffect(() => {
@@ -33,7 +35,10 @@ export const WipeIn = ({ enabled = true, start = true, delayMs = 0, durationMs =
     // Once, when it starts: a later delay or duration doesn't start it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start])
-  const handleLayout = ({ nativeEvent }: LayoutChangeEvent) => setWidth(nativeEvent.layout.width)
+  const handleLayout = (event: LayoutChangeEvent) => {
+    setWidth(event.nativeEvent.layout.width)
+    onLayout?.(event)
+  }
   const box = useAnimatedStyle(() => ({ opacity: width === 0 && progress.value < 1 ? 0 : 1, transform: [{ translateX: -(1 - progress.value) * width }] }), [width])
   const piece = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - progress.value) * width }] }), [width])
   return (

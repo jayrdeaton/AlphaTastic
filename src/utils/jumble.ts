@@ -75,11 +75,31 @@ export const emptyJumbleSlots = (puzzle: Pick<JumblePuzzle, 'letters'>): JumbleS
 
 const letterOf = (puzzle: Pick<JumblePuzzle, 'tiles'>, tileId: number | null): string | null => puzzle.tiles.find((tile) => tile.id === tileId)?.letter ?? null
 
-// Into the first empty position.
-export const placeJumbleTile = (slots: JumbleSlots, tileId: number): JumbleSlots => {
-  const index = slots.indexOf(null)
+// Into the position `at` while it's open, else the first open one. The player picks `at` by tapping a
+// blank (Jay, 2026-12-17: so a second word they've worked out can go in before the first).
+export const placeJumbleTile = (slots: JumbleSlots, tileId: number, at: number | null = null): JumbleSlots => {
+  const index = at !== null && slots[at] === null ? at : slots.indexOf(null)
   if (index < 0 || slots.includes(tileId)) return slots
   return slots.map((slot, i) => (i === index ? tileId : slot))
+}
+
+// The first open position after `after`, wrapping round to the start; null once the answer is full.
+export const nextOpenJumbleSlot = (slots: JumbleSlots, after: number): number | null => {
+  for (let step = 1; step <= slots.length; step++) {
+    const index = (after + step) % slots.length
+    if (slots[index] === null) return index
+  }
+  return null
+}
+
+// A tile dragged onto a position, from the pool or from another position (Jay, 2026-12-17): it takes
+// the position, and a tile already there goes where the dragged one came from, back to the pool or
+// into the position it left. A fixed position neither takes a tile nor gives one up.
+export const dropJumbleTile = (slots: JumbleSlots, tileId: number, to: number, locked: readonly number[]): JumbleSlots => {
+  const from = slots.indexOf(tileId)
+  if (from === to || locked.includes(to) || (from >= 0 && locked.includes(from))) return slots
+  const displaced = slots[to]
+  return slots.map((slot, i) => (i === to ? tileId : i === from ? displaced : slot))
 }
 
 export const clearJumbleSlot = (slots: JumbleSlots, index: number): JumbleSlots => slots.map((slot, i) => (i === index ? null : slot))

@@ -1,5 +1,5 @@
 import { spellsBlockedWord } from '@/utils/blockedWords'
-import { buildJumbleRound, clearJumbleSlot, clearJumbleSlots, describeJumble, drawJumbleRound, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, jumbleRulesFor, placeJumbleTile, revealJumbleLetter, scrambleTiles } from '@/utils/jumble'
+import { buildJumbleRound, clearJumbleSlot, clearJumbleSlots, describeJumble, drawJumbleRound, dropJumbleTile, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, jumbleRulesFor, nextOpenJumbleSlot, placeJumbleTile, revealJumbleLetter, scrambleTiles } from '@/utils/jumble'
 import { getPuzzleManifest } from '@/utils/puzzleCatalog'
 
 const seeded = (seed: number) => () => {
@@ -89,6 +89,36 @@ describe('placing tiles', () => {
     expect(slots).toEqual([2, 0, null])
     expect(placeJumbleTile(slots, 2)).toBe(slots)
     expect(clearJumbleSlot(slots, 0)).toEqual([null, 0, null])
+  })
+
+  // A blank picked by tapping it (Jay, 2026-12-17), so a word worked out can go in first.
+  it('fills the place asked for while it is open, else the first open one', () => {
+    expect(placeJumbleTile([null, null, null], 1, 2)).toEqual([null, null, 1])
+    expect(placeJumbleTile([null, null, 0], 1, 2)).toEqual([1, null, 0])
+  })
+
+  it('finds the next open place, wrapping round', () => {
+    expect(nextOpenJumbleSlot([null, 0, null, null], 0)).toBe(2)
+    expect(nextOpenJumbleSlot([null, 0, 1, 2], 3)).toBe(0)
+    expect(nextOpenJumbleSlot([null, 0, 1, 2], 0)).toBe(0)
+    expect(nextOpenJumbleSlot([3, 0, 1, 2], 1)).toBeNull()
+  })
+
+  // Dragged into any blank (Jay, 2026-12-17).
+  it('drops a tile into any place, sending one already there where the dragged one came from', () => {
+    // From the pool: into an empty place, or over a letter, which goes back to the pool.
+    expect(dropJumbleTile([null, null, null], 2, 1, [])).toEqual([null, 2, null])
+    expect(dropJumbleTile([null, 0, null], 2, 1, [])).toEqual([null, 2, null])
+    // From another place: moved, or swapped with the letter there.
+    expect(dropJumbleTile([2, null, null], 2, 2, [])).toEqual([null, null, 2])
+    expect(dropJumbleTile([2, 0, null], 2, 1, [])).toEqual([0, 2, null])
+  })
+
+  it('never drops into a fixed place or takes a fixed letter out', () => {
+    const slots = [1, null, null]
+    expect(dropJumbleTile(slots, 2, 0, [0])).toBe(slots)
+    expect(dropJumbleTile(slots, 1, 2, [0])).toBe(slots)
+    expect(dropJumbleTile(slots, 1, 0, [])).toBe(slots)
   })
 
   it('is solved by the letters, so matching letters can swap places', () => {

@@ -12,13 +12,16 @@ import { CRYPTOGRAM_GAME_ID, type GameId, HANGMAN_GAME_ID, JUMBLE_GAME_ID, WORD_
 // - Word Search: a drag snaps to one of eight lines and reads from either end (wordSearch.ts); the
 //   Grid and Directions settings (puzzleOptions.ts); one pack per grid, heading the word list; Hint
 //   circles a letter inside a word not found yet, both picked at random (pickLetterToReveal).
-// - Jumble: a tile goes into the first open space and a placed one goes back on a press (jumble.ts);
+// - Jumble: a tile goes into the highlighted space, the first open one or one tapped, filling on from
+//   there, or is dragged into any space, a letter already there going where it came from; a placed one
+//   goes back on a press, or moves on a drag (jumble.ts' placeJumbleTile, dropJumbleTile, JumbleBoard);
 //   a full wrong answer says "Not quite"; Hint shows the answer's clue first, on one with a clue, then
 //   fixes a right letter in a place picked at random (JumbleScreen's takeHint, revealJumbleLetter).
 // - Cryptogram: no letter stands for itself (createCipher); a letter is written once, and writing it
-//   again moves it (assignGuess); Head Start's letters and Hint's are fixed; Hint shows the clue first, on
-//   a puzzle with one, then solves the code letter picked, or the first open one (CryptogramScreen's
-//   takeHint, revealCipher).
+//   again moves it (assignGuess); Erase, and Backspace, take back the selected letter, or the last one
+//   written (cipherToErase); Head Start's letters and Hint's are fixed and shaded (CipherCell); Hint
+//   shows the clue first, on a puzzle with one, then solves a code letter picked at random
+//   (CryptogramScreen's takeHint, revealCipher).
 // - Every game names its pack at the top from the start (PuzzleInfoRow), and its Hint is the lightbulb
 //   at the top, beside the cog (BoardHint); its clue shows there once Hint shows it (Jay, 2026-12-16).
 //   In the puzzle games Hint never costs anything but the hint count. Word Search has no clues.
@@ -50,12 +53,12 @@ const RULES: Record<GameId, (input: Input) => GameRules> = {
   }),
   [JUMBLE_GAME_ID]: (input) => ({
     title: 'Jumble',
-    rules: ['Unscramble the letters to spell an answer.', `${Tap(input)} a letter to put it in the next open space, and ${tap(input)} a placed letter to take it back.${input.atComputer ? ' Typing works too.' : ''}`, "A full answer that isn't right says so. Take letters back and try again.", 'Unscramble every answer to win. Round sets how many there are, and Length how long.', "A round's answers all come from one of your packs, named at the top.", "Hint, the lightbulb at the top, shows the answer's clue first, if it has one, then puts one right letter in place, anywhere in the answer."],
+    rules: ['Unscramble the letters to spell an answer.', `${Tap(input)} a letter to put it in the highlighted space, or drag it into any space. ${Tap(input)} an empty space to fill from there.`, `${Tap(input)} a placed letter to take it back, or drag it to another space.${input.atComputer ? ' Typing works too.' : ''}`, "A full answer that isn't right says so. Take letters back and try again.", 'Unscramble every answer to win. Round sets how many there are, and Length how long.', "A round's answers all come from one of your packs, named at the top.", "Hint, the lightbulb at the top, shows the answer's clue first, if it has one, then puts one right letter in place, anywhere in the answer."],
     passAndPlay: [...puzzleRace('A point for every answer unscrambled before time runs out.'), NO_REVEAL, CLUE_IN_TURN]
   }),
   [CRYPTOGRAM_GAME_ID]: (input) => ({
     title: 'Cryptogram',
-    rules: ['The answer is in a code: every letter has been swapped for another, and no letter stands for itself.', `${Tap(input)} a code letter, then ${tap(input)} a letter on the keyboard${input.atComputer ? ' or type one' : ''} for what it stands for. It's filled in everywhere that code letter appears.`, 'Each letter can be written once. Writing it again moves it.', 'Length sets how long the answer can be, and Head Start how many letters are solved for you.', 'The answer comes from one of your packs, named at the top.', 'Hint, the lightbulb at the top, shows the clue first, if there is one, then solves the selected code letter.', 'Write out the whole answer to win.'],
+    rules: ['The answer is in a code: every letter has been swapped for another, and no letter stands for itself.', `${Tap(input)} a code letter, then ${tap(input)} a letter on the keyboard${input.atComputer ? ' or type one' : ''} for what it stands for. It's filled in everywhere that code letter appears.`, 'Each letter can be written once. Writing it again moves it.', `Erase${input.atComputer ? ', or Backspace,' : ''} takes back the selected letter, or the last one written.`, 'Length sets how long the answer can be, and Head Start how many letters are solved for you.', "Letters solved for you, by Head Start or Hint, are shaded and can't be changed.", 'The answer comes from one of your packs, named at the top.', 'Hint, the lightbulb at the top, shows the clue first, if there is one, then solves a code letter, anywhere in the answer.', 'Write out the whole answer to win.'],
     passAndPlay: [...puzzleRace('A point for every word written out right when time runs out, not counting words the head start already solved.'), NO_REVEAL, CLUE_IN_TURN]
   })
 }

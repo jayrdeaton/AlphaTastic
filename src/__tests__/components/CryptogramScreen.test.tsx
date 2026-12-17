@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react-native'
+import { StyleSheet } from 'react-native'
 import { Portal } from 'react-native-paper'
 import { withDelay } from 'react-native-reanimated'
 
@@ -24,7 +25,11 @@ jest.mock('@/effects/registry', () => {
   const { Text } = jest.requireActual('react-native')
   return { DEFAULT_CELEBRATION: { Component: () => createElement(Text, { testID: 'fireworks' }) } }
 })
-jest.mock('@/utils/cryptogram', () => ({ ...jest.requireActual('@/utils/cryptogram'), drawCryptogram: jest.fn() }))
+// Hint picks its code letter at random; here always the first open one, so each test knows which.
+jest.mock('@/utils/cryptogram', () => {
+  const actual = jest.requireActual('@/utils/cryptogram')
+  return { ...actual, drawCryptogram: jest.fn(), revealCipher: jest.fn((board, guesses, locked) => actual.revealCipher(board, guesses, locked, () => 0)) }
+})
 
 // The mock's own withDelay, watched, so a test can read when each piece of the board's opening sweep
 // is due (sceneReveal.ts).
@@ -100,7 +105,7 @@ describe('CryptogramScreen', () => {
   it('shows the coded answer and the given letter, with the pack at the top and the clue for the first Hint', async () => {
     const screen = await renderScreen()
 
-    expect(screen.getByLabelText('Code letter K, written as R')).toBeTruthy()
+    expect(screen.getByLabelText('Code letter K, fixed as R')).toBeTruthy()
     expect(screen.getByLabelText('Code letter L, empty')).toBeTruthy()
     expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack')
     expect(screen.getByLabelText('Difficulty: Medium')).toBeTruthy()
@@ -109,7 +114,7 @@ describe('CryptogramScreen', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     expect(screen.getByLabelText('Difficulty: Medium. An animal')).toBeTruthy()
     expect(screen.getByLabelText('Code letter L, empty')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Hint' }).props.accessibilityHint).toBe('Solves the selected code letter')
+    expect(screen.getByRole('button', { name: 'Hint' }).props.accessibilityHint).toBe('Solves a code letter')
     expect(store.getState().round.puzzleBoards.cryptogram?.[GUEST_PLAYER_KEY]?.progress).toMatchObject({ clueShown: true })
   })
 
@@ -149,11 +154,64 @@ describe('CryptogramScreen', () => {
     expect(screen.getByLabelText('Code letter M, empty')).toBeTruthy()
   })
 
+  // Erase as Backspace (Jay, 2026-12-17: it only erased the selected letter, which typing had already
+  // moved on to the next blank, so it never took back what was just typed).
+  it('takes back the last letter typed with Erase, and selects its code letter to write it again', async () => {
+    const screen = await renderScreen()
+    await typeLetters(screen, 'ED')
+    expect(screen.getByRole('button', { name: 'Code letter N, empty', selected: true })).toBeTruthy()
+
+    await fireEvent.press(screen.getByLabelText('Erase'))
+    expect(screen.getByRole('button', { name: 'Code letter M, empty', selected: true })).toBeTruthy()
+    expect(screen.getByLabelText('Code letter L, written as E')).toBeTruthy()
+
+    await fireEvent.press(screen.getByLabelText('Erase'))
+    expect(screen.getByRole('button', { name: 'Code letter L, empty', selected: true })).toBeTruthy()
+    // Nothing left to take back but the given R, which stays.
+    await fireEvent.press(screen.getByLabelText('Erase'))
+    expect(screen.getByLabelText('Code letter K, fixed as R')).toBeTruthy()
+  })
+
+  it('takes back the letter typed last, not the one before the selection', async () => {
+    const screen = await renderScreen()
+    await typeLetters(screen, 'E')
+    await fireEvent.press(screen.getByLabelText('Code letter Q, empty'))
+    await typeLetters(screen, 'X')
+    // Writing X moved the selection round to M.
+    expect(screen.getByRole('button', { name: 'Code letter M, empty', selected: true })).toBeTruthy()
+
+    await fireEvent.press(screen.getByLabelText('Erase'))
+    expect(screen.getByRole('button', { name: 'Code letter Q, empty', selected: true })).toBeTruthy()
+    expect(screen.getByLabelText('Code letter L, written as E')).toBeTruthy()
+  })
+
+  // Jay, 2026-12-17: the head start's letters can't be erased, so they look it, shaded with no blank.
+  it('shades a given letter, so it reads as fixed', async () => {
+    const screen = await renderScreen()
+
+    const given = screen.getByRole('button', { name: 'Code letter K, fixed as R', disabled: true })
+    const open = screen.getByLabelText('Code letter L, empty')
+    expect(StyleSheet.flatten(given.props.style).backgroundColor).not.toBe('transparent')
+    expect(StyleSheet.flatten(open.props.style).backgroundColor).not.toBe(StyleSheet.flatten(given.props.style).backgroundColor)
+  })
+
+  // Random since Jay, 2026-12-17 (the test's mock takes the first open one); the player's selection stays.
+  it('solves a code letter with Hint, leaving the selection where it was', async () => {
+    const screen = await renderScreen()
+    await fireEvent.press(screen.getByLabelText('Code letter Q, empty'))
+
+    // The clue, then a letter.
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
+    expect(screen.getByLabelText('Code letter L, fixed as E')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Code letter Q, empty', selected: true })).toBeTruthy()
+  })
+
   it('keeps a given letter fixed', async () => {
     const screen = await renderScreen()
 
     expect(screen.getByRole('button', { name: 'R', disabled: true })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Code letter K, written as R', disabled: true })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Code letter K, fixed as R', disabled: true })).toBeTruthy()
   })
 
   it('says so when every letter is written but some are wrong', async () => {
@@ -172,7 +230,7 @@ describe('CryptogramScreen', () => {
     // The clue, then two letters.
     await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
-    expect(screen.getByLabelText('Code letter L, written as E')).toBeTruthy()
+    expect(screen.getByLabelText('Code letter L, fixed as E')).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await typeLetters(screen, 'FOX')
     expect(mockHaptics.win).toHaveBeenCalledTimes(1)

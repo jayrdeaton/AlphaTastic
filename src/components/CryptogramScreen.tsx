@@ -15,7 +15,7 @@ import { usePuzzleSlot } from '@/hooks/usePuzzleSlot'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { PIECE_STAGGER_MS, WORD_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
-import { assignGuess, type CryptogramBoard, type CryptogramGuesses, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
+import { assignGuess, cipherToErase, type CryptogramBoard, type CryptogramGuesses, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
 import { createPlayClock } from '@/utils/playClock'
 import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
 import { turnDurationMs } from '@/utils/puzzleOptions'
@@ -36,13 +36,17 @@ const MIN_LETTERS_ACROSS = 10
 type CellState = 'plain' | 'selected' | 'fixed' | 'solved'
 type CellProps = { cipher: string; guess: string | undefined; state: CellState; size: number; disabled: boolean; onPress: (cipher: string) => void }
 
+// A letter the puzzle gave or a hint fixed sits on a shaded tile with no blank under it, as a hinted
+// letter does in Jumble, so it reads as one that can't be erased or written over (Jay, 2026-12-17).
 const CipherCell = memo(({ cipher, guess, state, size, disabled, onPress }: CellProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
-  const background = { plain: 'transparent', selected: colors.primaryContainer, fixed: 'transparent', solved: colors.successContainer }[state]
-  const ink = state === 'fixed' ? colors.onSurfaceVariant : colors.onSurface
+  const fixed = state === 'fixed'
+  const background = { plain: 'transparent', selected: colors.primaryContainer, fixed: colors.surfaceVariant, solved: colors.successContainer }[state]
+  const ink = fixed ? colors.onSurfaceVariant : colors.onSurface
+  const label = guess ? `Code letter ${cipher}, ${fixed ? 'fixed' : 'written'} as ${guess}` : `Code letter ${cipher}, empty`
   return (
-    <Pressable onPress={() => onPress(cipher)} disabled={disabled} accessibilityRole='button' accessibilityLabel={guess ? `Code letter ${cipher}, written as ${guess}` : `Code letter ${cipher}, empty`} accessibilityState={{ selected: state === 'selected' }} style={[styles.cell, { width: size, backgroundColor: background }]}>
-      <View style={[styles.guess, { width: size, height: size, borderBottomColor: colors.outline }]}>{guess ? <SketchGlyph letter={guess} size={size} color={ink} /> : null}</View>
+    <Pressable onPress={() => onPress(cipher)} disabled={disabled} accessibilityRole='button' accessibilityLabel={label} accessibilityState={{ disabled, selected: state === 'selected' }} style={[styles.cell, { width: size, backgroundColor: background }]}>
+      <View style={[styles.guess, { width: size, height: size, borderBottomColor: fixed ? background : colors.outline }]}>{guess ? <SketchGlyph letter={guess} size={size} color={ink} /> : null}</View>
       <Text variant='labelSmall' style={[styles.cipher, { color: colors.onSurfaceVariant }]}>
         {cipher}
       </Text>
@@ -82,6 +86,8 @@ const CryptogramBoardView = ({ board, initial, frozen, onSolved, onHint, onProgr
   const [guesses, setGuesses] = useState<CryptogramGuesses>(() => initial?.guesses ?? startingGuesses(board))
   const [locked, setLocked] = useState<string[]>(() => initial?.locked ?? board.given)
   const [selected, setSelected] = useState<string | null>(() => nextOpenCipher(board, guesses, null))
+  // The code letters written, the latest last, so Erase takes back the last letter typed.
+  const written = useRef<string[]>([])
   const solved = isCryptogramSolved(board, guesses)
   const wrong = isCryptogramFull(board, guesses) && !solved
   const disabled = frozen || solved
@@ -110,13 +116,21 @@ const CryptogramBoardView = ({ board, initial, frozen, onSolved, onHint, onProgr
       const cipher = selected ?? nextOpenCipher(board, guesses, null)
       if (!cipher) return
       const next = assignGuess(board, guesses, locked, cipher, letter)
-      if (next !== guesses) commit(next, cipher)
+      if (next === guesses) return
+      written.current = [...written.current.filter((code) => code !== cipher), cipher]
+      commit(next, cipher)
     },
     [board, guesses, locked, selected, commit]
   )
+  // Backspace: the selected code letter's letter, or the last one typed, which is then selected, so the
+  // next letter typed goes back in its place.
   const handleErase = useCallback(() => {
-    if (selected) setGuesses(eraseGuess(guesses, locked, selected))
-  }, [guesses, locked, selected])
+    const cipher = cipherToErase(board, guesses, locked, selected, written.current)
+    if (!cipher) return
+    written.current = written.current.filter((code) => code !== cipher)
+    setGuesses(eraseGuess(guesses, locked, cipher))
+    setSelected(cipher)
+  }, [board, guesses, locked, selected])
   const handleCell = useCallback(
     (cipher: string) => {
       if (!locked.includes(cipher)) setSelected(cipher)
@@ -125,16 +139,19 @@ const CryptogramBoardView = ({ board, initial, frozen, onSolved, onHint, onProgr
   )
   usePhysicalKeys(focused && !covered && !disabled, handleLetter, handleErase)
 
-  // The code letter selected, or the first one open: the player picks it by tapping a blank.
+  // A code letter picked at random (revealCipher). The selection stays where the player left it while
+  // it's still open, else moves on to the next open one.
   const handleHint = () => {
     if (disabled) return
-    const reveal = revealCipher(board, guesses, locked, selected)
+    const reveal = revealCipher(board, guesses, locked)
     if (!reveal) return
     onHint()
     correctGuess()
     playCorrect()
     setLocked(reveal.locked)
     commit(reveal.guesses, reveal.cipher)
+    if (selected && !reveal.guesses[selected]) setSelected(selected)
+    else if (selected) setSelected(nextOpenCipher(board, reveal.guesses, selected) ?? selected)
   }
   useImperativeHandle(ref, () => ({ reveal: handleHint }))
 
@@ -283,7 +300,7 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
 
   const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
   return (
-    <PuzzleBoardFrame boardId={game.id} difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint} clueShown={!clueHidden} onHint={turn ? undefined : takeHint} hintDisabled={elapsedMs !== null} hintAccessibilityHint={clueHidden ? 'Shows the clue' : 'Solves the selected code letter'}>
+    <PuzzleBoardFrame boardId={game.id} difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint} clueShown={!clueHidden} onHint={turn ? undefined : takeHint} hintDisabled={elapsedMs !== null} hintAccessibilityHint={clueHidden ? 'Shows the clue' : 'Solves a code letter'}>
       <View style={[styles.body, { paddingBottom: insets.bottom + 8 }]}>
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
         <CryptogramBoardView key={game.id} ref={turn ? undefined : boardRef} board={board} initial={game.id === saved?.id ? saved.progress : undefined} frozen={elapsedMs !== null || turnOver} onSolved={handleSolved} onHint={handleHint} onProgress={handleProgress} />

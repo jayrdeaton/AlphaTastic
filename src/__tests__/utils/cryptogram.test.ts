@@ -1,5 +1,5 @@
 import { spellsBlockedWord } from '@/utils/blockedWords'
-import { assignGuess, buildCryptogram, createCipher, type CryptogramBoard, cryptogramRulesFor, describeCryptogram, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
+import { assignGuess, buildCryptogram, cipherToErase, createCipher, type CryptogramBoard, cryptogramRulesFor, describeCryptogram, drawCryptogram, eraseGuess, isCryptogramFull, isCryptogramSolved, nextOpenCipher, revealCipher, startingGuesses } from '@/utils/cryptogram'
 import { getPuzzleManifest } from '@/utils/puzzleCatalog'
 
 const seeded = (seed: number) => () => {
@@ -102,17 +102,50 @@ describe('writing letters', () => {
   })
 })
 
-describe('revealCipher', () => {
-  it('solves and fixes the chosen letter, taking its letter from anywhere wrong', () => {
-    expect(revealCipher(board, { Z: 'B', Y: 'C' }, ['Z'], 'X')).toEqual({ guesses: { Z: 'B', X: 'C' }, locked: ['Z', 'X'], cipher: 'X' })
+// Erase as Backspace (Jay, 2026-12-17): the selected code letter's letter, else the last one typed.
+describe('cipherToErase', () => {
+  const wide: Pick<CryptogramBoard, 'cipherLetters'> = { cipherLetters: ['V', 'W', 'X', 'Y', 'Z'] }
+  const locked = ['Z']
+
+  it('takes the selected code letter while it has a letter written', () => {
+    expect(cipherToErase(wide, { V: 'A', X: 'C', Z: 'B' }, locked, 'X', ['V'])).toBe('X')
   })
 
-  it('moves on to the first open letter when the chosen one is fixed or right', () => {
-    expect(revealCipher(board, { Z: 'B' }, ['Z'], 'Z')?.cipher).toBe('X')
-    expect(revealCipher(board, { Z: 'B', X: 'C' }, ['Z'], 'X')?.cipher).toBe('Y')
+  it('takes the last letter typed when the selected one is empty, skipping any since moved or fixed', () => {
+    // V then X typed, then W selected: X goes first.
+    expect(cipherToErase(wide, { V: 'A', X: 'C', Z: 'B' }, locked, 'W', ['V', 'X'])).toBe('X')
+    // Y's letter was written over at V, and Z is fixed.
+    expect(cipherToErase(wide, { V: 'A', Z: 'B' }, locked, 'W', ['V', 'Y', 'Z'])).toBe('V')
+  })
+
+  it('with nothing typed since, takes the nearest one written before the selected one, wrapping round', () => {
+    expect(cipherToErase(wide, { V: 'A', X: 'C', Z: 'B' }, locked, 'Y', [])).toBe('X')
+    expect(cipherToErase(wide, { X: 'C', Z: 'B' }, locked, 'V', [])).toBe('X')
+  })
+
+  it('never takes a fixed letter, and has nothing to take on a code with none written', () => {
+    expect(cipherToErase(wide, { Z: 'B' }, locked, 'Z', ['Z'])).toBeNull()
+    expect(cipherToErase(wide, { Z: 'B' }, locked, null, [])).toBeNull()
+  })
+})
+
+describe('revealCipher', () => {
+  const wide: Pick<CryptogramBoard, 'cipherLetters' | 'plainByCipher'> = { cipherLetters: ['V', 'W', 'X', 'Y', 'Z'], plainByCipher: { V: 'D', W: 'E', X: 'C', Y: 'A', Z: 'B' } }
+
+  it('solves and fixes a code letter, taking its letter from anywhere wrong', () => {
+    expect(revealCipher(board, { Z: 'B', Y: 'C' }, ['Z'], () => 0)).toEqual({ guesses: { Z: 'B', X: 'C' }, locked: ['Z', 'X'], cipher: 'X' })
+  })
+
+  // Jay, 2026-12-17: it solved the selected one, which typing moves on to the next blank.
+  it('picks at random among those not yet right, never a fixed one or one written right', () => {
+    // V is fixed and W written right, which leaves X, Y and Z.
+    const guesses = { V: 'D', W: 'E', X: 'A' }
+    expect(revealCipher(wide, guesses, ['V'], () => 0)?.cipher).toBe('X')
+    expect(revealCipher(wide, guesses, ['V'], () => 0.5)?.cipher).toBe('Y')
+    expect(revealCipher(wide, guesses, ['V'], () => 0.99)?.cipher).toBe('Z')
   })
 
   it('has nothing to reveal once solved', () => {
-    expect(revealCipher(board, { X: 'C', Y: 'A', Z: 'B' }, ['Z'], null)).toBeNull()
+    expect(revealCipher(board, { X: 'C', Y: 'A', Z: 'B' }, ['Z'])).toBeNull()
   })
 })

@@ -89,6 +89,21 @@ export const assignGuess = (board: Pick<CryptogramBoard, 'plainByCipher'>, guess
   return next
 }
 
+// What Erase takes back (Jay, 2026-12-17: it only erased the selected code letter, which writing has
+// just moved on to the next blank, so after a letter was typed it did nothing): the selected code letter
+// while it has a letter written, otherwise the last one written (`written`, latest last), otherwise, on a
+// puzzle picked back up with nothing written since, the nearest one written before the selected one.
+// Never a letter the puzzle gave or a hint fixed. Null with nothing to take back.
+export const cipherToErase = (board: Pick<CryptogramBoard, 'cipherLetters'>, guesses: CryptogramGuesses, locked: readonly string[], selected: string | null, written: readonly string[]): string | null => {
+  const erasable = (cipher: string) => cipher in guesses && !locked.includes(cipher)
+  if (selected && erasable(selected)) return selected
+  const last = written.findLast(erasable)
+  if (last) return last
+  const { cipherLetters } = board
+  const at = selected ? cipherLetters.indexOf(selected) : cipherLetters.length
+  return [...cipherLetters.slice(0, at).reverse(), ...cipherLetters.slice(at).reverse()].find(erasable) ?? null
+}
+
 export const eraseGuess = (guesses: CryptogramGuesses, locked: readonly string[], cipher: string): CryptogramGuesses => {
   if (locked.includes(cipher) || !(cipher in guesses)) return guesses
   return Object.fromEntries(Object.entries(guesses).filter(([code]) => code !== cipher))
@@ -105,11 +120,14 @@ export const nextOpenCipher = (board: Pick<CryptogramBoard, 'cipherLetters'>, gu
   return [...cipherLetters.slice(start), ...cipherLetters.slice(0, start)].find((cipher) => !guesses[cipher]) ?? null
 }
 
-// A hint: the chosen code letter, or the first one that's wrong or empty, is solved and fixed.
-export const revealCipher = (board: Pick<CryptogramBoard, 'cipherLetters' | 'plainByCipher'>, guesses: CryptogramGuesses, locked: readonly string[], chosen: string | null): { guesses: CryptogramGuesses; locked: string[]; cipher: string } | null => {
-  const isOpen = (cipher: string) => guesses[cipher] !== board.plainByCipher[cipher]
-  const cipher = chosen && !locked.includes(chosen) && isOpen(chosen) ? chosen : board.cipherLetters.find(isOpen)
-  if (!cipher) return null
+// A hint: a code letter not yet right, picked at random, is solved and fixed, its letter taken from
+// anywhere it was written wrong. Random as Jumble's and Word Search's are (Jay, 2026-12-17): it solved
+// the code letter selected, and writing moves the selection on to the next blank, so it read as solving
+// the next one in order. Null with nothing left to solve.
+export const revealCipher = (board: Pick<CryptogramBoard, 'cipherLetters' | 'plainByCipher'>, guesses: CryptogramGuesses, locked: readonly string[], rng: Rng = Math.random): { guesses: CryptogramGuesses; locked: string[]; cipher: string } | null => {
+  const open = board.cipherLetters.filter((cipher) => !locked.includes(cipher) && guesses[cipher] !== board.plainByCipher[cipher])
+  if (open.length === 0) return null
+  const cipher = pickFrom(open, rng)
   const plain = board.plainByCipher[cipher]
   const next = Object.fromEntries(Object.entries(guesses).filter(([, letter]) => letter !== plain))
   next[cipher] = plain

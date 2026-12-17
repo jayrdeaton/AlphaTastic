@@ -2,9 +2,11 @@ import { useAutoPaperTheme } from '@rific/auto-paper'
 import { Button, Pressable } from '@rific/feedback-press'
 import { WELL_SHADOW } from '@tastic/hud/chrome'
 import { useIsFocused } from 'expo-router'
-import { JSX, memo, type Ref, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { StyleSheet, useWindowDimensions, View } from 'react-native'
+import { JSX, memo, type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type LayoutChangeEvent, type LayoutRectangle, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { Text } from 'react-native-paper'
+import Animated, { type SharedValue, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { JUMBLE_GAME_ID } from '@/constants/games'
@@ -16,7 +18,7 @@ import { usePuzzleSlot } from '@/hooks/usePuzzleSlot'
 import { useRecordPuzzleSolve } from '@/hooks/usePuzzleStats'
 import { useSoundEffects } from '@/hooks/useSoundEffects'
 import { KEYBOARD_SWEEP_DELAY_MS, PIECE_STAGGER_MS, SCENE_START_DELAY_MS, WORD_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
-import { clearJumbleSlot, clearJumbleSlots, drawJumbleRound, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, type JumbleRound, type JumbleSlots, placeJumbleTile, revealJumbleLetter } from '@/utils/jumble'
+import { clearJumbleSlot, clearJumbleSlots, drawJumbleRound, dropJumbleTile, emptyJumbleSlots, isJumbleFull, isJumbleSolved, type JumblePuzzle, type JumbleRound, type JumbleSlots, nextOpenJumbleSlot, placeJumbleTile, revealJumbleLetter } from '@/utils/jumble'
 import { createPlayClock } from '@/utils/playClock'
 import { newPuzzleBoardId, puzzleShapeOf } from '@/utils/puzzleBoards'
 import { turnDurationMs } from '@/utils/puzzleOptions'
@@ -49,25 +51,93 @@ const PoolTile = memo(({ id, letter, size, disabled, onPress }: TileProps): JSX.
 })
 PoolTile.displayName = 'PoolTile'
 
-type SlotState = 'open' | 'filled' | 'fixed' | 'solved' | 'wrong'
+// `target` is the blank the next letter goes into, or the one a dragged letter is over.
+type SlotState = 'open' | 'target' | 'filled' | 'fixed' | 'solved' | 'wrong'
 type SlotProps = { index: number; letter: string | null; state: SlotState; size: number; disabled: boolean; onPress: (index: number) => void }
 
 const AnswerSlot = memo(({ index, letter, state, size, disabled, onPress }: SlotProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const look = {
     open: { backgroundColor: 'transparent', borderColor: colors.outline, ink: colors.onSurface },
+    target: { backgroundColor: colors.primaryContainer, borderColor: colors.primary, ink: colors.onPrimaryContainer },
     filled: { backgroundColor: colors.surface, borderColor: colors.primary, ink: colors.onSurface },
     fixed: { backgroundColor: colors.surfaceVariant, borderColor: colors.outline, ink: colors.onSurfaceVariant },
     solved: { backgroundColor: colors.success, borderColor: colors.success, ink: colors.onSuccess },
     wrong: { backgroundColor: colors.dangerContainer, borderColor: colors.danger, ink: colors.onDangerContainer }
   }[state]
+  const label = letter ? `Answer letter ${index + 1}, ${letter}${state === 'fixed' ? ', fixed' : ''}` : `Answer letter ${index + 1}, empty`
   return (
-    <Pressable testID={`jumble-slot-${index}`} onPress={() => onPress(index)} disabled={disabled || letter === null} accessibilityRole='button' accessibilityLabel={letter ? `Answer letter ${index + 1}, ${letter}` : `Answer letter ${index + 1}, empty`} style={[styles.slot, { width: size, height: size, backgroundColor: look.backgroundColor, borderColor: look.borderColor }]}>
+    <Pressable testID={`jumble-slot-${index}`} onPress={() => onPress(index)} disabled={disabled} accessibilityRole='button' accessibilityLabel={label} accessibilityHint={letter ? 'Takes the letter back' : 'Puts the next letter here'} accessibilityState={{ disabled, selected: state === 'target' }} style={[styles.slot, { width: size, height: size, backgroundColor: look.backgroundColor, borderColor: look.borderColor }]}>
       {letter ? <SketchGlyph letter={letter} size={size - 4} color={look.ink} /> : null}
     </Pressable>
   )
 })
 AnswerSlot.displayName = 'AnswerSlot'
+
+type Point = { x: number; y: number }
+const ORIGIN: Point = { x: 0, y: 0 }
+// Where each piece was laid out, each relative to its parent, as onLayout gives it.
+type Frames = { answer: Point; rows: Point[]; slots: LayoutRectangle[]; pool: Point; tiles: Record<number, LayoutRectangle> }
+const centerOf = (parent: Point, box: LayoutRectangle | undefined): Point | null => (box ? { x: parent.x + box.x + box.width / 2, y: parent.y + box.y + box.height / 2 } : null)
+
+// How far a finger moves before a press turns into a drag.
+const DRAG_MIN_DISTANCE = 8
+// How far past a blank's edge a dragged letter still lands in it.
+const DROP_REACH = 10
+// A press this soon after a drop is the drop's own (the web clicks at pointer-up), not a tap.
+const DROP_PRESS_GUARD_MS = 300
+// A letter follows the finger a little larger, picked up off the board.
+const LIFTED_SCALE = 1.12
+
+type DragHandlers = { pickUp: (start: Point, at: Point) => boolean; move: (at: Point) => void; drop: () => void; cancel: () => void }
+
+// The drag that moves a letter into any blank (Jay, 2026-12-17: filling them only in order kept a word
+// worked out from going in first). One pan over the whole board, so a tap still reaches the tile or blank
+// under it, and the finger's place comes in the board's own coordinates. Its state lives in an object, as
+// Word Search's does (WordSearchGrid's createSelectionPan): the worklets Babel plugin copies the variables
+// a gesture callback closes over, even with runOnJS, and a new gesture would have to be attached again, so
+// the board hands it new handlers instead. Where the finger went down is kept from onBegin: Gesture Handler
+// starts a pan's translation over as it takes hold (on the web and Android), so at onStart it can't say how
+// far the finger has come (a drag in the web preview picked up nothing, or the wrong letter).
+const createLetterDrag = (enabled: boolean) => {
+  const drag: { handlers: DragHandlers | null; active: boolean; down: Point } = { handlers: null, active: false, down: { x: 0, y: 0 } }
+  const setHandlers = (handlers: DragHandlers) => {
+    drag.handlers = handlers
+  }
+  const gesture = Gesture.Pan()
+    .runOnJS(true)
+    .enabled(enabled)
+    .maxPointers(1)
+    .minDistance(DRAG_MIN_DISTANCE)
+    .shouldCancelWhenOutside(false)
+    .onBegin(({ x, y }) => {
+      drag.down = { x, y }
+    })
+    .onStart(({ x, y }) => {
+      drag.active = drag.handlers?.pickUp(drag.down, { x, y }) ?? false
+    })
+    .onUpdate(({ x, y }) => {
+      if (drag.active) drag.handlers?.move({ x, y })
+    })
+    .onFinalize((_event, success) => {
+      if (!drag.active) return
+      drag.active = false
+      if (success) drag.handlers?.drop()
+      else drag.handlers?.cancel()
+    })
+  return { gesture, setHandlers }
+}
+
+// The letter under the finger, drawn over the board while it's dragged.
+const LiftedTile = ({ letter, size, x, y }: { letter: string; size: number; x: SharedValue<number>; y: SharedValue<number> }): JSX.Element => {
+  const { colors } = useAutoPaperTheme()
+  const follow = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }, { scale: LIFTED_SCALE }] }))
+  return (
+    <Animated.View testID='jumble-lifted' pointerEvents='none' accessibilityElementsHidden importantForAccessibility='no-hide-descendants' style={[styles.tile, styles.lifted, { width: size, height: size, backgroundColor: colors.surface }, follow]}>
+      <SketchGlyph letter={letter} size={size} color={colors.onSurface} />
+    </Animated.View>
+  )
+}
 
 // The letters placed on an answer and the ones Hint fixed there, for the saved puzzle.
 type WordProgress = { slots: JumbleSlots; locked: number[] }
@@ -77,21 +147,43 @@ type WordProgress = { slots: JumbleSlots; locked: number[] }
 // would win the race.
 type JumbleBoardProps = { puzzle: JumblePuzzle; initial?: WordProgress; frozen: boolean; entrance: boolean; onSolved: () => void; onHint: () => void; onProgress?: (progress: WordProgress) => void; ref?: Ref<PuzzleHintHandle> }
 
+// A letter being dragged, from the pool (`from` null) or from the blank it was placed in.
+type Drag = { tileId: number; from: number | null }
+
 // One scrambled answer. Keyed on the word, so each starts clean (or as it was left). The round's first
 // answer on the board (`entrance`) comes in with the opening sweep (sceneReveal.ts): Clear and the tiles
 // first, left to right, then each word's blanks; the answers after it come up as they are.
+//
+// A letter goes into the highlighted blank: the first open one, or one the player tapped, after which
+// they fill on from there (Jay, 2026-12-17). Or it's dragged into any blank, a letter already there going
+// where the dragged one came from, and a placed letter dragged off the answer goes back to the pool.
 const JumbleBoard = ({ puzzle, initial, frozen, entrance, onSolved, onHint, onProgress, ref }: JumbleBoardProps): JSX.Element => {
   const { colors } = useAutoPaperTheme()
   const window = useWindowDimensions()
   const focused = useIsFocused()
   const covered = usePuzzleBoardCovered()
-  const { wrongGuess } = useGameHaptics()
+  const { wrongGuess, pickUp } = useGameHaptics()
   const { playWrong } = useSoundEffects()
   const [slots, setSlots] = useState<JumbleSlots>(() => initial?.slots ?? emptyJumbleSlots(puzzle))
   const [locked, setLocked] = useState<number[]>(() => initial?.locked ?? [])
+  // The blank the player last tapped or filled: the next letter goes there, or into the next open one.
+  const [chosen, setChosen] = useState<number | null>(null)
+  const [drag, setDrag] = useState<Drag | null>(null)
+  // The same, current the moment it's picked up: a quick drop can come before the board renders it.
+  const dragging = useRef<Drag | null>(null)
+  const [hover, setHover] = useState<number | null>(null)
+  // The blanks letters went into, the latest last, so Backspace takes back the last one placed.
+  const placed = useRef<number[]>([])
+  const droppedAt = useRef(0)
+  const frames = useRef<Frames>({ answer: ORIGIN, rows: [], slots: [], pool: ORIGIN, tiles: {} })
+  // Where the finger holds the dragged letter, from its top left corner.
+  const grab = useRef<Point>(ORIGIN)
+  const liftedX = useSharedValue(0)
+  const liftedY = useSharedValue(0)
   const solved = isJumbleSolved(puzzle, slots)
   const wrong = isJumbleFull(slots) && !solved
   const disabled = frozen || solved
+  const target = disabled ? null : chosen !== null && slots[chosen] === null ? chosen : nextOpenJumbleSlot(slots, chosen ?? slots.length - 1)
 
   useEffect(() => {
     onProgress?.({ slots, locked })
@@ -110,26 +202,47 @@ const JumbleBoard = ({ puzzle, initial, frozen, entrance, onSolved, onHint, onPr
     },
     [puzzle, onSolved, wrongGuess, playWrong]
   )
+  const notePlaced = (index: number) => {
+    placed.current = [...placed.current.filter((i) => i !== index), index]
+  }
+  const takeBack = (index: number) => {
+    placed.current = placed.current.filter((i) => i !== index)
+    setSlots(clearJumbleSlot(slots, index))
+    setChosen(index)
+  }
+  const justDropped = () => Date.now() - droppedAt.current < DROP_PRESS_GUARD_MS
 
-  const handleTile = useCallback((id: number) => commit(placeJumbleTile(slots, id)), [commit, slots])
-  const handleSlot = useCallback(
-    (index: number) => {
-      if (!locked.includes(index)) setSlots(clearJumbleSlot(slots, index))
-    },
-    [locked, slots]
-  )
-  const handleLetter = useCallback(
-    (letter: string) => {
-      const tile = puzzle.tiles.find((candidate) => candidate.letter === letter && !slots.includes(candidate.id))
-      if (tile) commit(placeJumbleTile(slots, tile.id))
-    },
-    [puzzle, slots, commit]
-  )
-  const handleBackspace = useCallback(() => {
-    const index = slots.findLastIndex((slot, i) => slot !== null && !locked.includes(i))
-    if (index >= 0) setSlots(clearJumbleSlot(slots, index))
-  }, [slots, locked])
+  const place = (tileId: number) => {
+    const next = placeJumbleTile(slots, tileId, target)
+    if (next === slots) return
+    const index = next.findIndex((slot, i) => slot !== slots[i])
+    notePlaced(index)
+    setChosen(index)
+    commit(next)
+  }
+  const handleTile = (id: number) => {
+    if (!justDropped()) place(id)
+  }
+  const handleSlot = (index: number) => {
+    if (justDropped() || locked.includes(index)) return
+    if (slots[index] === null) setChosen(index)
+    else takeBack(index)
+  }
+  const handleLetter = (letter: string) => {
+    const tile = puzzle.tiles.find((candidate) => candidate.letter === letter && !slots.includes(candidate.id))
+    if (tile) place(tile.id)
+  }
+  const handleBackspace = () => {
+    const erasable = (index: number) => slots[index] !== null && !locked.includes(index)
+    const index = placed.current.findLast(erasable) ?? slots.findLastIndex((_slot, i) => erasable(i))
+    if (index >= 0) takeBack(index)
+  }
   usePhysicalKeys(focused && !covered && !disabled, handleLetter, handleBackspace)
+  const handleClear = () => {
+    placed.current = []
+    setChosen(null)
+    setSlots(clearJumbleSlots(slots, locked))
+  }
 
   const handleHint = () => {
     if (disabled) return
@@ -141,52 +254,165 @@ const JumbleBoard = ({ puzzle, initial, frozen, entrance, onSolved, onHint, onPr
   }
   useImperativeHandle(ref, () => ({ reveal: handleHint }))
 
-  const letterAt = (index: number) => puzzle.tiles.find((tile) => tile.id === slots[index])?.letter ?? null
-  const slotState = (index: number): SlotState => {
-    if (solved) return 'solved'
-    if (slots[index] === null) return 'open'
-    if (locked.includes(index)) return 'fixed'
-    return wrong ? 'wrong' : 'filled'
-  }
-
   const available = Math.min(window.width, COLUMN_MAX_WIDTH) - GUTTER * 2
   const across = Math.max(MIN_TILES_ACROSS, ...puzzle.words.map((word) => word.length))
   const size = Math.max(MIN_TILE, Math.min(MAX_TILE, Math.floor((available - TILE_GAP * (across - 1)) / across)))
   const wordStarts = puzzle.words.map((_word, i) => puzzle.words.slice(0, i).join('').length)
+  const wordOf = puzzle.words.flatMap((word, wordIndex) => [...word].map(() => wordIndex))
+
+  // Where each blank and tile sits on the board, from the layouts reported as it's laid out.
+  const slotCenter = (index: number) => centerOf({ x: frames.current.answer.x + (frames.current.rows[wordOf[index]]?.x ?? 0), y: frames.current.answer.y + (frames.current.rows[wordOf[index]]?.y ?? 0) }, frames.current.slots[index])
+  const tileCenter = (id: number) => centerOf(frames.current.pool, frames.current.tiles[id])
+  const isOver = (point: Point, center: Point | null, reach: number) => center !== null && Math.abs(point.x - center.x) <= reach && Math.abs(point.y - center.y) <= reach
+  // The blank a dragged letter would land in: the nearest within reach of the letter's middle.
+  const blankUnder = (point: Point): number | null => {
+    let best: number | null = null
+    let bestDistance = Infinity
+    for (let index = 0; index < slots.length; index++) {
+      const center = slotCenter(index)
+      if (!center || locked.includes(index) || !isOver(point, center, size / 2 + TILE_GAP / 2 + DROP_REACH)) continue
+      const distance = Math.hypot(point.x - center.x, point.y - center.y)
+      if (distance < bestDistance) {
+        best = index
+        bestDistance = distance
+      }
+    }
+    return best
+  }
+  const liftedCenter = (): Point => ({ x: liftedX.value + size / 2, y: liftedY.value + size / 2 })
+  const follow = (at: Point) => {
+    liftedX.value = at.x - grab.current.x
+    liftedY.value = at.y - grab.current.y
+  }
+  const finishDrag = () => {
+    droppedAt.current = Date.now()
+    dragging.current = null
+    setDrag(null)
+    setHover(null)
+  }
+
+  const { gesture, setHandlers } = useMemo(() => createLetterDrag(!disabled), [disabled])
+  // The board's latest state, for the drag that's under way: the gesture stays, as Word Search's does.
+  useLayoutEffect(() =>
+    setHandlers({
+      pickUp: (start, at) => {
+        const tile = puzzle.tiles.find(({ id }) => !slots.includes(id) && isOver(start, tileCenter(id), size / 2))
+        const from = tile ? null : slots.findIndex((slot, index) => slot !== null && !locked.includes(index) && isOver(start, slotCenter(index), size / 2))
+        const tileId = tile ? tile.id : from !== null && from >= 0 ? slots[from] : null
+        const center = tile ? tileCenter(tile.id) : from !== null && from >= 0 ? slotCenter(from) : null
+        if (tileId === null || !center) return false
+        grab.current = { x: start.x - (center.x - size / 2), y: start.y - (center.y - size / 2) }
+        follow(at)
+        pickUp()
+        dragging.current = { tileId, from: tile ? null : from }
+        setDrag(dragging.current)
+        setHover(null)
+        return true
+      },
+      move: (at) => {
+        follow(at)
+        const over = blankUnder(liftedCenter())
+        if (over !== hover) setHover(over)
+      },
+      drop: () => {
+        const dropped = dragging.current
+        const over = blankUnder(liftedCenter())
+        finishDrag()
+        if (!dropped) return
+        if (over !== null) {
+          const next = dropJumbleTile(slots, dropped.tileId, over, locked)
+          if (next === slots) return
+          notePlaced(over)
+          if (dropped.from !== null && next[dropped.from] !== null) notePlaced(dropped.from)
+          commit(next)
+        } else if (dropped.from !== null) takeBack(dropped.from)
+      },
+      cancel: finishDrag
+    })
+  )
+
+  const letterOfTile = (id: number | null) => puzzle.tiles.find((tile) => tile.id === id)?.letter ?? null
+  const slotState = (index: number): SlotState => {
+    if (solved) return 'solved'
+    const shown = drag?.from === index ? null : slots[index]
+    if (index === (drag ? hover : target)) return 'target'
+    if (shown === null) return 'open'
+    if (locked.includes(index)) return 'fixed'
+    return wrong ? 'wrong' : 'filled'
+  }
 
   return (
-    <View style={styles.board}>
-      <View style={styles.answer}>
-        {puzzle.words.map((word, wordIndex) => (
-          <View key={wordStarts[wordIndex]} style={styles.tileRow}>
-            {[...word].map((_letter, offset) => {
-              const index = wordStarts[wordIndex] + offset
-              return (
-                <WipeIn key={index} enabled={entrance} delayMs={WORD_SWEEP_DELAY_MS + offset * PIECE_STAGGER_MS}>
-                  <AnswerSlot index={index} letter={letterAt(index)} state={slotState(index)} size={size} disabled={disabled || locked.includes(index)} onPress={handleSlot} />
-                </WipeIn>
-              )
-            })}
-          </View>
-        ))}
+    <GestureDetector gesture={gesture}>
+      <View testID='jumble-board' style={styles.board}>
+        <View
+          testID='jumble-answer'
+          style={styles.answer}
+          onLayout={({ nativeEvent }: LayoutChangeEvent) => {
+            frames.current.answer = nativeEvent.layout
+          }}
+        >
+          {puzzle.words.map((word, wordIndex) => (
+            <View
+              key={wordStarts[wordIndex]}
+              testID={`jumble-word-${wordIndex}`}
+              style={styles.tileRow}
+              onLayout={({ nativeEvent }: LayoutChangeEvent) => {
+                frames.current.rows[wordIndex] = nativeEvent.layout
+              }}
+            >
+              {[...word].map((_letter, offset) => {
+                const index = wordStarts[wordIndex] + offset
+                return (
+                  <WipeIn
+                    key={index}
+                    testID={`jumble-slot-box-${index}`}
+                    enabled={entrance}
+                    delayMs={WORD_SWEEP_DELAY_MS + offset * PIECE_STAGGER_MS}
+                    onLayout={({ nativeEvent }: LayoutChangeEvent) => {
+                      frames.current.slots[index] = nativeEvent.layout
+                    }}
+                  >
+                    <AnswerSlot index={index} letter={drag?.from === index ? null : letterOfTile(slots[index])} state={slotState(index)} size={size} disabled={disabled || locked.includes(index)} onPress={handleSlot} />
+                  </WipeIn>
+                )
+              })}
+            </View>
+          ))}
+        </View>
+        <Text testID='jumble-status' variant='bodyMedium' style={[styles.status, styles.centerText, { color: colors.danger }]}>
+          {wrong ? 'Not quite. Tap a letter to take it back.' : ' '}
+        </Text>
+        {/* The wipe holds each tile's place, placed or not, so a tile taken back doesn't wipe in again. */}
+        <View
+          testID='jumble-pool'
+          style={styles.pool}
+          onLayout={({ nativeEvent }: LayoutChangeEvent) => {
+            frames.current.pool = nativeEvent.layout
+          }}
+        >
+          {puzzle.tiles.map((tile, order) => (
+            <WipeIn
+              key={tile.id}
+              testID={`jumble-tile-box-${tile.id}`}
+              enabled={entrance}
+              delayMs={KEYBOARD_SWEEP_DELAY_MS + order * PIECE_STAGGER_MS}
+              bleed={TILE_SHADOW_BLEED}
+              onLayout={({ nativeEvent }: LayoutChangeEvent) => {
+                frames.current.tiles[tile.id] = nativeEvent.layout
+              }}
+            >
+              {slots.includes(tile.id) || drag?.tileId === tile.id ? <View style={{ width: size, height: size }} /> : <PoolTile id={tile.id} letter={tile.letter} size={size} disabled={disabled} onPress={handleTile} />}
+            </WipeIn>
+          ))}
+        </View>
+        <WipeIn enabled={entrance} delayMs={KEYBOARD_SWEEP_DELAY_MS} style={styles.actions}>
+          <Button mode='outlined' icon='backspace-outline' onPress={handleClear} disabled={disabled || slots.every((slot, i) => slot === null || locked.includes(i))}>
+            Clear
+          </Button>
+        </WipeIn>
+        {drag ? <LiftedTile letter={letterOfTile(drag.tileId) ?? ''} size={size} x={liftedX} y={liftedY} /> : null}
       </View>
-      <Text testID='jumble-status' variant='bodyMedium' style={[styles.status, styles.centerText, { color: colors.danger }]}>
-        {wrong ? 'Not quite. Tap a letter to take it back.' : ' '}
-      </Text>
-      {/* The wipe holds each tile's place, placed or not, so a tile taken back doesn't wipe in again. */}
-      <View style={styles.pool}>
-        {puzzle.tiles.map((tile, order) => (
-          <WipeIn key={tile.id} enabled={entrance} delayMs={KEYBOARD_SWEEP_DELAY_MS + order * PIECE_STAGGER_MS} bleed={TILE_SHADOW_BLEED}>
-            {slots.includes(tile.id) ? <View style={{ width: size, height: size }} /> : <PoolTile id={tile.id} letter={tile.letter} size={size} disabled={disabled} onPress={handleTile} />}
-          </WipeIn>
-        ))}
-      </View>
-      <WipeIn enabled={entrance} delayMs={KEYBOARD_SWEEP_DELAY_MS} style={styles.actions}>
-        <Button mode='outlined' icon='backspace-outline' onPress={() => setSlots(clearJumbleSlots(slots, locked))} disabled={disabled || slots.every((slot, i) => slot === null || locked.includes(i))}>
-          Clear
-        </Button>
-      </WipeIn>
-    </View>
+    </GestureDetector>
   )
 }
 
@@ -359,6 +585,7 @@ const styles = StyleSheet.create({
   board: { alignItems: 'center', alignSelf: 'stretch', gap: 20 },
   body: { flex: 1, gap: 12, justifyContent: 'center', paddingHorizontal: GUTTER },
   centerText: { textAlign: 'center' },
+  lifted: { boxShadow: '0 6px 14px rgba(0, 0, 0, 0.35)', left: 0, position: 'absolute', top: 0 },
   pool: { flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP, justifyContent: 'center' },
   slot: { alignItems: 'center', borderRadius: 8, borderWidth: 2, justifyContent: 'center' },
   status: { minHeight: 20 },
