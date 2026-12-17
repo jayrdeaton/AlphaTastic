@@ -8,7 +8,7 @@ import { type ReactNode, useCallback, useEffect } from 'react'
 import { Provider as ReduxProvider, shallowEqual, useDispatch, useSelector } from 'react-redux'
 
 import { boardColor } from '@/components/BoardBackground'
-import { CARD_BLUR_TINT, DARK_BACKDROP, PackTheme, toastStackFrame, useScreenOptions } from '@/components/PackRoot'
+import { CARD_BLUR_TINT, DARK_BACKDROP, PackTheme, useScreenOptions } from '@/components/PackRoot'
 import { activePlayerActions } from '@/redux/activePlayerSlice'
 import { DEFAULT_HARMONY, playerThemeActions } from '@/redux/playerThemeSlice'
 import { type RootState, store } from '@/redux/store'
@@ -309,12 +309,5 @@ describe('useScreenOptions', () => {
     const { result } = await renderHook(() => useScreenOptions(), { wrapper: Wrapper })
 
     await waitFor(() => expect(result.current).toEqual({ statusBarStyle: ink }))
-  })
-})
-
-describe('toastStackFrame', () => {
-  it('sits between the corner buttons, at most 360 wide', () => {
-    expect(toastStackFrame(375, { left: 0, right: 0 })).toEqual({ left: 60, right: 60, marginTop: 14 })
-    expect(toastStackFrame(1000, { left: 0, right: 0 })).toEqual({ left: 320, right: 320, marginTop: 14 })
   })
 })

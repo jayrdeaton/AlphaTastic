@@ -1,3 +1,4 @@
+import { useToastHeader } from '@tastic/shell'
 import { JSX, useCallback, useState } from 'react'
 import { type LayoutChangeEvent, StyleSheet, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
@@ -94,11 +95,20 @@ export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, clueShown = tru
   const difficultyVibrantColors = useDifficultyVibrantColors()
   // The room the theme has, for sizing the pack's name to fit.
   const [width, setWidth] = useState(0)
-  const handleLayout = useCallback((event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width), [])
+  const [height, setHeight] = useState(0)
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    setWidth(event.nativeEvent.layout.width)
+    setHeight(Math.ceil(event.nativeEvent.layout.height))
+  }, [])
 
   const rooms = reserveFor ?? [{ difficultyTier, hint }]
+  const shown = !!(packLabel || hint || difficultyTier)
 
-  if (!packLabel && !hint && !difficultyTier) return null
+  // The toasts sit under this row, not over the board's title (Jay, 2026-12-17: "it should be below the header"): it's
+  // laid out HINT_SLOT_TOP under the safe area, on every board.
+  useToastHeader(shown && height > 0 ? HINT_SLOT_TOP + height : null)
+
+  if (!shown) return null
 
   return (
     <View style={styles.hintSlot}>
@@ -123,6 +133,9 @@ export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, clueShown = tru
   )
 }
 
+// How far the row starts under the safe area: hintSlot's marginTop.
+const HINT_SLOT_TOP = 15
+
 const styles = StyleSheet.create({
   // The system font, not the label lettering: the board's difficulty and clue keep it for readability
   // (Jay, 2026-11-25: "anything that's a title, nothing that's a label or need good readability"). The
@@ -139,7 +152,7 @@ const styles = StyleSheet.create({
   // 8 + 6 + 20 = 34pt below the safe-area top, so marginTop 15 plus half of minHeight (19) puts the
   // theme's center level with them.
   // The room (see the row's render) is the band's height: 38 at least, more if a theme wraps.
-  hintSlot: { alignSelf: 'stretch', marginBottom: 4, marginTop: 15, paddingLeft: 62, paddingRight: 114 },
+  hintSlot: { alignSelf: 'stretch', marginBottom: 4, marginTop: HINT_SLOT_TOP, paddingLeft: 62, paddingRight: 114 },
   room: { flexDirection: 'row', minHeight: 38, opacity: 0, overflow: 'hidden' },
   roomCopy: { flexShrink: 0, width: '100%' },
   shown: { justifyContent: 'center', left: 0, minHeight: 38, position: 'absolute', right: 0, top: 0 },

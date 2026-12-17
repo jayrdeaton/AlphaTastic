@@ -1,4 +1,5 @@
 import { IconButton } from '@rific/feedback-press'
+import { useToastHeader } from '@tastic/shell'
 import { JSX, type ReactNode, useCallback, useState } from 'react'
 import { type LayoutChangeEvent, StyleSheet, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
@@ -31,8 +32,13 @@ export const ScreenHeader = ({ icon, label, onPress, disabled = false, title, tr
   const [width, setWidth] = useState(0)
   const handleLayout = useCallback((event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width), [])
   const fontSize = width > 0 ? fitTitleSize(title, width, TITLE_SIZE) : TITLE_SIZE
+  // The toasts sit under the header, not over its title (Jay, 2026-12-17). It starts at the window's top, so its
+  // bottom under the safe area is its height less the inset.
+  const [height, setHeight] = useState(0)
+  const handleHeaderLayout = useCallback((event: LayoutChangeEvent) => setHeight(Math.ceil(event.nativeEvent.layout.height)), [])
+  useToastHeader(height > 0 ? height - insets.top : null)
   return (
-    <View style={[styles.header, { paddingTop: 8 + insets.top }]}>
+    <View style={[styles.header, { paddingTop: 8 + insets.top }]} onLayout={handleHeaderLayout}>
       <IconButton icon={icon} iconColor={ink} size={24} hitSlop={4} onPress={onPress} disabled={disabled} accessibilityLabel={label} />
       <Text variant='headlineSmall' numberOfLines={1} accessibilityRole='header' onLayout={handleLayout} style={[styles.title, { color: ink }, titleType, { fontSize }]}>
         {title}

@@ -1,6 +1,6 @@
 import { type ThemeSettings, useAutoPaperTheme, useThemeSettings } from '@rific/auto-paper'
 import { Toaster } from '@rific/toaster'
-import type { FeedbackSounds, StackScreenOptions } from '@tastic/shell'
+import { type FeedbackSounds, type StackScreenOptions, toastStackFrame, useToastHeaderBottom } from '@tastic/shell'
 import * as SystemUI from 'expo-system-ui'
 import { Fragment, type JSX, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Platform, useWindowDimensions } from 'react-native'
@@ -32,29 +32,18 @@ import { PuzzleDefaultsProvider } from './PuzzleDefaultsProvider'
 // its stack options. Everything else at the root (the store, the theme, profiles, feedback, the splash
 // and the update card) is the shell's.
 
-// The toast stack sits in the band between the screens' corner buttons, clear of the result card's
-// Next, whatever is on screen: Solitaire's geometry.
-const TOAST_TOP = 14
-const TOAST_SIDE_CLEARANCE = 60
-const TOAST_MAX_WIDTH = 360
-
-export const toastStackFrame = (width: number, insets: { left: number; right: number }): { left: number; right: number; marginTop: number } => {
-  const start = TOAST_SIDE_CLEARANCE + insets.left
-  const end = width - TOAST_SIDE_CLEARANCE - insets.right
-  const stackWidth = Math.min(TOAST_MAX_WIDTH, Math.max(0, end - start))
-  const left = start + (end - start - stackWidth) / 2
-  return { left, marginTop: TOAST_TOP, right: width - left - stackWidth }
-}
-
-// The pack's Toaster, which the shell lays over the whole app. A .alphatastic file opened from another app
+// The pack's Toaster, which the shell lays over the whole app, its toasts where the shell's own sit: at the top, below
+// the screen's header (the corner buttons, or a board's title row: PuzzleInfoRow, ScreenHeader), not over it (Jay,
+// 2026-12-17: a toast covered the top of the screen). A .alphatastic file opened from another app
 // is handled here too: its import card can come up over any screen, and it toasts when it's done, so
 // it has to sit under the toast provider, which the pack's Provider is above.
 export const PackToaster = (): JSX.Element => {
   const { width } = useWindowDimensions()
   const insets = useSafeAreaInsets()
+  const headerBottom = useToastHeaderBottom()
   return (
     <>
-      <Toaster position='top' wrapperStyle={toastStackFrame(width, insets)} clearButton={null} historyButton={null} limit={1} labelStyle={smallTitleType} />
+      <Toaster position='top' wrapperStyle={toastStackFrame(width, insets, headerBottom)} clearButton={null} historyButton={null} limit={1} labelStyle={smallTitleType} />
       <IncomingFileImport />
     </>
   )
