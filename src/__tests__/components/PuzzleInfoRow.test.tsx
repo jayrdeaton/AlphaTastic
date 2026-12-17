@@ -1,4 +1,5 @@
 import { Provider } from '@rific/auto-paper'
+import { useToastHeader } from '@tastic/shell'
 import { fireEvent, render, within } from '@testing-library/react-native'
 import { StyleSheet } from 'react-native'
 import { withDelay } from 'react-native-reanimated'
@@ -6,6 +7,9 @@ import { withDelay } from 'react-native-reanimated'
 import { PuzzleInfoRow } from '@/components/PuzzleInfoRow'
 import { TITLE_FONT } from '@/constants/typography'
 import { INFO_ROW_SWEEP_DELAY_MS } from '@/modes/shared/sceneReveal'
+
+// Where the row tells the toasts it ends (see 'PuzzleInfoRow and the toasts').
+jest.mock('@tastic/shell', () => ({ ...jest.requireActual('@tastic/shell'), useToastHeader: jest.fn() }))
 
 // The mock's own withDelay, watched, so a test can read when the header's wipe is due.
 jest.mock('react-native-reanimated', () => {
@@ -173,5 +177,24 @@ describe('PuzzleInfoRow theme', () => {
 
     expect(screen.queryByText('Hint')).toBeNull()
     expect(screen.queryByLabelText('Hint')).toBeNull()
+  })
+})
+
+// The toasts come down under the board's title row, not over it (Jay, 2026-12-17): the row starts 15pt under the
+// safe area (its hintSlot's marginTop), so its bottom is that plus its height, the room held for a clue included.
+describe('PuzzleInfoRow and the toasts', () => {
+  it('places them under the row once laid out', async () => {
+    const placed = jest.mocked(useToastHeader)
+    placed.mockClear()
+    const utils = await render(
+      <Provider statusBar={false}>
+        <PuzzleInfoRow difficultyTier='easy' packLabel='Movies' hint='Comedy' />
+      </Provider>
+    )
+    expect(placed.mock.calls.at(-1)?.[0]).toBeNull()
+
+    await fireEvent(utils.getByTestId('hint-room', { includeHiddenElements: true }), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 199, height: 52.4 } } })
+
+    expect(placed.mock.calls.at(-1)?.[0]).toBe(15 + 53)
   })
 })

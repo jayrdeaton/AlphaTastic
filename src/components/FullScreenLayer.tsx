@@ -1,4 +1,4 @@
-import { JSX, type ReactNode, useEffect, useState } from 'react'
+import { createContext, JSX, type ReactNode, useContext, useEffect, useState } from 'react'
 import { Freeze } from 'react-freeze'
 import { StyleSheet, useWindowDimensions } from 'react-native'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -12,6 +12,12 @@ export const LAYER_MS = 300
 // How long after it starts sliding away a layer freezes: its slide, which runs on the UI thread, and a margin, since
 // this is a timer on the JS one and a layer frozen early would vanish before it reached the edge.
 export const FREEZE_AFTER_MS = LAYER_MS + 100
+
+// Whether the layer a view is in is up, and every layer around it: false while it waits off the edge. A screen's
+// header in one places the toasts only while it's up (ScreenHeader): Choose Packs and its pages stay mounted while
+// away, and a header still counted there put the setup page's toasts under a header that wasn't on screen.
+const LayerShownContext = createContext(true)
+export const useLayerShown = (): boolean => useContext(LayerShownContext)
 
 export type FullScreenLayerProps = {
   visible: boolean
@@ -37,6 +43,8 @@ export type FullScreenLayerProps = {
 export const FullScreenLayer = ({ visible, from, children }: FullScreenLayerProps): JSX.Element => {
   const { width, height } = useWindowDimensions()
   const reduceMotion = useReducedMotion()
+  // Told before it freezes, which waits for its slide, so everything in it hears it's gone.
+  const layerShown = useLayerShown() && visible
   const shown = useSharedValue(visible ? 1 : 0)
   const [frozen, setFrozen] = useState(false)
   // Thawed in the render that shows it, so it comes in drawn as it is now.
@@ -63,10 +71,12 @@ export const FullScreenLayer = ({ visible, from, children }: FullScreenLayerProp
   }, [from, shown, distance])
   return (
     <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[StyleSheet.absoluteFill, styles.layer, slideStyle]}>
-      <Freeze freeze={!visible && frozen}>
-        <BoardBackground />
-        {children}
-      </Freeze>
+      <LayerShownContext.Provider value={layerShown}>
+        <Freeze freeze={!visible && frozen}>
+          <BoardBackground />
+          {children}
+        </Freeze>
+      </LayerShownContext.Provider>
     </Animated.View>
   )
 }

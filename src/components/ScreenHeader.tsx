@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { fitTitleSize, titleType } from '@/constants/typography'
 
+import { useLayerShown } from './FullScreenLayer'
+
 export type ScreenHeaderProps = {
   // The glyph at its start: 'close' for a whole-screen modal, 'arrow-left' for a page inside one.
   icon: 'close' | 'arrow-left'
@@ -32,13 +34,15 @@ export const ScreenHeader = ({ icon, label, onPress, disabled = false, title, tr
   const [width, setWidth] = useState(0)
   const handleLayout = useCallback((event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width), [])
   const fontSize = width > 0 ? fitTitleSize(title, width, TITLE_SIZE) : TITLE_SIZE
-  // The toasts sit under the header, not over its title (Jay, 2026-12-17). It starts at the window's top, so its
-  // bottom under the safe area is its height less the inset.
+  // The toasts sit under the header, not over its title (Jay, 2026-12-17), while its layer is up: closed, Choose
+  // Packs and its pages wait mounted off the edge. It starts at the window's top, so its bottom under the safe area
+  // is its height less the inset.
+  const layerShown = useLayerShown()
   const [height, setHeight] = useState(0)
   const handleHeaderLayout = useCallback((event: LayoutChangeEvent) => setHeight(Math.ceil(event.nativeEvent.layout.height)), [])
-  useToastHeader(height > 0 ? height - insets.top : null)
+  useToastHeader(layerShown && height > 0 ? height - insets.top : null)
   return (
-    <View style={[styles.header, { paddingTop: 8 + insets.top }]} onLayout={handleHeaderLayout}>
+    <View testID='screen-header' style={[styles.header, { paddingTop: 8 + insets.top }]} onLayout={handleHeaderLayout}>
       <IconButton icon={icon} iconColor={ink} size={24} hitSlop={4} onPress={onPress} disabled={disabled} accessibilityLabel={label} />
       <Text variant='headlineSmall' numberOfLines={1} accessibilityRole='header' onLayout={handleLayout} style={[styles.title, { color: ink }, titleType, { fontSize }]}>
         {title}
