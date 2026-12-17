@@ -39,7 +39,7 @@ export const hangman: GameDefinition = {
   resumable: true,
   keepStatusBar: true,
   StatsSections: HangmanStatsSections,
-  // Its tile's rules button.
+  // The Rules row in its Settings, on its setup page and over its board.
   Rules: gameRules(HANGMAN_GAME_ID),
   guide: gameGuide(HANGMAN_GAME_ID)
 }

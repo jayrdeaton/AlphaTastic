@@ -6,7 +6,7 @@ import { CRYPTOGRAM_GAME_ID, type GameId, HANGMAN_GAME_ID, JUMBLE_GAME_ID, WORD_
 
 // Each game's own How to Play cards (Jay, 2026-11-30: one set per game, as in the other packs, not one
 // for all four): three cards, over its board the first time it's started (games/gameGuide.ts). Its rules in
-// full are its rules sheet (constants/gameRules.ts), from the tile's rules button. Every sentence has to
+// full are its rules sheet (constants/gameRules.ts), from the Rules row in its Settings. Every sentence has to
 // be true alone and at the table, whatever the settings, so each names what the code does:
 // - Hangman: a right letter fills every blank it's in; every art allows six misses (each mode's
 //   maxMistakes), a wrong letter or a Hint each (Game), and the pips above the keyboard show them in

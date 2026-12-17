@@ -1,6 +1,6 @@
 import { CRYPTOGRAM_GAME_ID, type GameId, HANGMAN_GAME_ID, JUMBLE_GAME_ID, WORD_SEARCH_GAME_ID } from './games'
 
-// Each game's rules sheet (RulesSheet), from its tile's rules button on Home. Every line has to be true in the game as it plays, so each one names what the code
+// Each game's rules sheet (RulesSheet), from the Rules row in its Settings, on its setup page and over its board. Every line has to be true in the game as it plays, so each one names what the code
 // does:
 // - Hangman: every art allows six wrong letters (each mode's maxMistakes), counted by the pips above
 //   the keyboard, where the drawing may be added to, wear away (Candle) or not be there at all (Letters

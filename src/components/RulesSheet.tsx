@@ -25,8 +25,8 @@ const Rules = ({ lines, color }: { lines: string[]; color: string }): JSX.Elemen
   </View>
 )
 
-// A game's rules: a bulleted list, then how it plays in Pass & Play, from its tile's rules button on Home
-// (GameDefinition.Rules). CardTastic's rules sheet, built
+// A game's rules: a bulleted list, then how it plays in Pass & Play, from the Rules row in its Settings, on
+// its setup page and over its board (GameDefinition.Rules; Home's rules buttons opened it until shell 0.35.0). CardTastic's rules sheet, built
 // from the fleet's dialog parts (hud's backdrop, card and header, the single-button row), so it matches
 // Settings and every confirm. A long list scrolls inside the card, Done pinned below it; a tap outside
 // the card or Android back closes it, as Settings does. Worded for the device: tap on a touch screen,
@@ -80,7 +80,7 @@ export const RulesSheet = ({ game, visible, onDismiss }: GameRulesProps & { game
   )
 }
 
-// A game definition's Rules (the shell's GameRulesProps): its sheet, for its tile on Home.
+// A game definition's Rules (the shell's GameRulesProps): its sheet, for its Settings' Rules row.
 export const gameRules = (game: GameId): ComponentType<GameRulesProps> => {
   const GameRulesSheet = (props: GameRulesProps): JSX.Element | null => <RulesSheet game={game} {...props} />
   GameRulesSheet.displayName = `${game}Rules`

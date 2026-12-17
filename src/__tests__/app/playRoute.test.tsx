@@ -21,6 +21,15 @@ const GAMES: [GameId, string][] = [
   [CRYPTOGRAM_GAME_ID, 'Crack the Code']
 ]
 
+// Each game's rules sheet, by a line only it has: its board's Settings has a Rules row (shell 0.35.0) since
+// Home's rules buttons went.
+const RULE_LINE: Record<GameId, string> = {
+  [HANGMAN_GAME_ID]: 'Fill in every letter to win. Six misses lose the round.',
+  [WORD_SEARCH_GAME_ID]: 'Every word in the list is hidden in the grid, in a straight line.',
+  [JUMBLE_GAME_ID]: 'Unscramble the letters to spell an answer.',
+  [CRYPTOGRAM_GAME_ID]: 'Write out the whole answer to win.'
+}
+
 const renderPlay = (game: GameId) => {
   jest.mocked(useLocalSearchParams).mockReturnValue(game === HANGMAN_GAME_ID ? { game, mode: 'solo' } : { game })
   return render(
@@ -72,5 +81,20 @@ describe("a game's How to Play on its board", () => {
     await wait(1000)
 
     expect(screen.getByText(firstCard)).toBeTruthy()
+  })
+
+  it.each(GAMES)("opens %s's rules sheet from its board's Settings", async (game) => {
+    store.dispatch(guideSlices[game].actions.markSeen(GUIDE_VERSION))
+    const screen = await renderPlay(game)
+    await wait(1000)
+    expect(screen.queryByText(RULE_LINE[game])).toBeNull()
+
+    await fireEvent.press(screen.getByLabelText('Settings'))
+    await fireEvent.press(screen.getByText('Rules'))
+    await wait(1000)
+
+    expect(screen.getByText(RULE_LINE[game])).toBeTruthy()
+    await fireEvent.press(screen.getByText('Done'))
+    expect(screen.queryByText(RULE_LINE[game])).toBeNull()
   })
 })
