@@ -86,7 +86,7 @@ const seatAliceAndBob = () => {
 const seedRound = (playerKey: PlayerKey, phrase: string, guessedLetters: string[] = []) => {
   const puzzle: SavedPuzzle = { phrase, modeId: 'classic', sourceMode: 'random', packKey: 'pack-a', difficultyTier: 'easy', packScope: 'selection' }
   store.dispatch(roundActions.startSolo({ playerKey, puzzle }))
-  store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [] }))
+  store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [], clueAt: null }))
 }
 
 // Android's back button: the newest listener first, stopping at the first that handles it.

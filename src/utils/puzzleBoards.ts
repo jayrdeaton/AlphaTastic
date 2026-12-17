@@ -13,9 +13,11 @@ import type { FoundWord, GridCell, PlacedWord, RevealedLetter, WordSearchBoard }
 // Where each game's puzzle stands. Jumble's slots and locked letters are the answer on the board's
 // (`index`); Cryptogram's are every code letter's.
 // Word Search's `revealed` are the letters Hint has circled, a word's and its place along it, in order.
+// Jumble's and Cryptogram's `clueShown` is whether Hint has shown the clue (the answer on the board's, in
+// Jumble), which is the first Hint on a puzzle with one (Jay, 2026-12-16).
 export type WordSearchProgress = { board: WordSearchBoard; found: FoundWord[]; revealed: RevealedLetter[] }
-export type JumbleProgress = { round: JumbleRound; index: number; slots: JumbleSlots; locked: number[] }
-export type CryptogramProgress = { board: CryptogramBoard; guesses: CryptogramGuesses; locked: string[] }
+export type JumbleProgress = { round: JumbleRound; index: number; slots: JumbleSlots; locked: number[]; clueShown: boolean }
+export type CryptogramProgress = { board: CryptogramBoard; guesses: CryptogramGuesses; locked: string[]; clueShown: boolean }
 export type PuzzleProgressByGame = { [WORD_SEARCH_GAME_ID]: WordSearchProgress; [JUMBLE_GAME_ID]: JumbleProgress; [CRYPTOGRAM_GAME_ID]: CryptogramProgress }
 
 export type SavedPuzzleBoard<G extends PuzzleGameId = PuzzleGameId> = {
@@ -43,17 +45,17 @@ const packKeyOf = (board: AnySavedPuzzleBoard | SavedPuzzleBoard): string => {
   return 'round' in progress ? progress.round.packKey : progress.board.packKey
 }
 
-// Whether the player has made a move on it: a word found, a letter placed or written, or an answer
-// already unscrambled. Leaving one of those for a new puzzle abandons it, which counts as a loss
+// Whether the player has made a move on it: a word found, a letter placed or written, an answer already
+// unscrambled, or the clue shown (a Hint, as Hangman's is a guess; Word Search's circled letters aren't). Leaving one of those for a new puzzle abandons it, which counts as a loss
 // (Jay, 2026-12-03, as in Hangman); an untouched one costs nothing to leave.
 export const isPuzzleStarted = (game: PuzzleGameId, board: SavedPuzzleBoard): boolean => {
   if (game === WORD_SEARCH_GAME_ID) return (board as SavedPuzzleBoard<typeof WORD_SEARCH_GAME_ID>).progress.found.length > 0
   if (game === JUMBLE_GAME_ID) {
-    const { index, slots } = (board as SavedPuzzleBoard<typeof JUMBLE_GAME_ID>).progress
-    return index > 0 || slots.some((slot) => slot !== null)
+    const { index, slots, clueShown } = (board as SavedPuzzleBoard<typeof JUMBLE_GAME_ID>).progress
+    return index > 0 || clueShown || slots.some((slot) => slot !== null)
   }
-  const { board: code, guesses } = (board as SavedPuzzleBoard<typeof CRYPTOGRAM_GAME_ID>).progress
-  return Object.keys(guesses).some((cipher) => !code.given.includes(cipher))
+  const { board: code, guesses, clueShown } = (board as SavedPuzzleBoard<typeof CRYPTOGRAM_GAME_ID>).progress
+  return clueShown || Object.keys(guesses).some((cipher) => !code.given.includes(cipher))
 }
 
 const sameShape = (a: Record<string, string>, b: Record<string, string>): boolean => {
@@ -131,7 +133,7 @@ const sanitizeJumblePuzzle = (value: unknown): JumblePuzzle | null => {
 }
 
 const sanitizeJumble = (value: Record<string, unknown>): JumbleProgress | null => {
-  const { round, index, slots, locked } = value
+  const { round, index, slots, locked, clueShown } = value
   if (!isRecord(round) || !isString(round.packKey) || !isString(round.packLabel) || !Array.isArray(round.puzzles) || round.puzzles.length === 0) return null
   const puzzles = round.puzzles.map(sanitizeJumblePuzzle)
   if (puzzles.some((puzzle) => puzzle === null) || !isCount(index) || index >= puzzles.length) return null
@@ -140,12 +142,15 @@ const sanitizeJumble = (value: Record<string, unknown>): JumbleProgress | null =
   if (!Array.isArray(slots) || slots.length !== puzzle.letters.length || !slots.every((slot) => slot === null || (isCount(slot) && tileIds.includes(slot)))) return null
   const placed = slots.filter((slot) => slot !== null)
   if (!isUnique(placed) || !Array.isArray(locked) || !isUnique(locked) || !locked.every((at) => isCount(at) && at < slots.length && slots[at] !== null)) return null
-  return { round: { packKey: round.packKey, packLabel: round.packLabel, puzzles: puzzles as JumblePuzzle[] }, index, slots: [...slots], locked: [...(locked as number[])] }
+  // Only an answer with a clue has one to show (a board saved before the clue was a Hint has no
+  // clueShown, and is dropped).
+  if (typeof clueShown !== 'boolean' || (clueShown && !puzzle.hint)) return null
+  return { round: { packKey: round.packKey, packLabel: round.packLabel, puzzles: puzzles as JumblePuzzle[] }, index, slots: [...slots], locked: [...(locked as number[])], clueShown }
 }
 
 const sanitizeCryptogram = (value: Record<string, unknown>): CryptogramProgress | null => {
-  const { board, guesses, locked } = value
-  if (!isRecord(board)) return null
+  const { board, guesses, locked, clueShown } = value
+  if (!isRecord(board) || typeof clueShown !== 'boolean') return null
   const { id, answer, hint, difficultyTier, packKey, packLabel, words, cipherWords, plainByCipher, cipherLetters, given } = board
   if (!isString(id) || !isString(answer) || !isOptionalString(hint) || !isTier(difficultyTier) || !isString(packKey) || !isString(packLabel) || !isStringList(words) || !isStringList(cipherWords) || !isStringList(cipherLetters) || !isStringList(given) || !isRecord(plainByCipher)) return null
   if (words.length === 0 || cipherWords.length !== words.length || !cipherWords.every((word, i) => LETTERS.test(word) && word.length === words[i].length)) return null
@@ -154,10 +159,12 @@ const sanitizeCryptogram = (value: Record<string, unknown>): CryptogramProgress 
   if (!cipherWords.every((word) => [...word].every((cipher) => cipherLetters.includes(cipher))) || !given.every((cipher) => cipherLetters.includes(cipher))) return null
   if (!isRecord(guesses) || !Object.entries(guesses).every(([cipher, plain]) => cipherLetters.includes(cipher) && isString(plain) && LETTER.test(plain))) return null
   if (!isStringList(locked) || !isUnique(locked) || !locked.every((cipher) => cipherLetters.includes(cipher))) return null
+  if (clueShown && !hint) return null
   return {
     board: { id, answer, ...(hint === undefined ? {} : { hint }), difficultyTier, packKey, packLabel, words: [...words], cipherWords: [...cipherWords], plainByCipher: { ...(plainByCipher as Record<string, string>) }, cipherLetters: [...cipherLetters], given: [...given] },
     guesses: { ...(guesses as CryptogramGuesses) },
-    locked: [...locked]
+    locked: [...locked],
+    clueShown
   }
 }
 

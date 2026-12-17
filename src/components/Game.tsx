@@ -22,8 +22,8 @@ import { PuzzleInfoRow } from './PuzzleInfoRow'
 import { PuzzleStage } from './PuzzleStage'
 import { type CategoryProgress, type PnpRoundSummary, RoundEndDialog } from './RoundEndDialog'
 
-// `wrongGuesses` are wrong letters, `hints` the Hints taken (each a miss too), and `guessCount` the
-// letters the player guessed, Hint's left out.
+// `wrongGuesses` are wrong letters, `hints` the Hints taken (each a miss too, the clue's included), and
+// `guessCount` the letters the player guessed, Hint's left out.
 export type SolveDetails = { wrongGuesses: number; hints: number; guessCount: number }
 export type LossDetails = { wrongGuesses: number; hints: number; guessCount: number }
 
@@ -68,6 +68,7 @@ export type GameProps = {
   // to the loadout. Omitted, the round starts blank.
   initialGuessedLetters?: string[]
   initialHinted?: string[]
+  initialClueAt?: number | null
   phrase: string
   mode?: GameMode
   hint?: string
@@ -88,7 +89,7 @@ export type GameProps = {
   locked?: boolean
 }
 
-export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLetters, initialHinted, phrase, mode = DEFAULT_MODE, hint, packLabel, difficultyTier, celebration = DEFAULT_CELEBRATION, categoryProgress, passAndPlay, onBack, locked = false }: GameProps): JSX.Element => {
+export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLetters, initialHinted, initialClueAt, phrase, mode = DEFAULT_MODE, hint, packLabel, difficultyTier, celebration = DEFAULT_CELEBRATION, categoryProgress, passAndPlay, onBack, locked = false }: GameProps): JSX.Element => {
   const { layout } = useKeyboardLayout()
   const { playCorrect, playWrong, playWin, playLoss } = useSoundEffects()
   const gameHaptics = useGameHaptics()
@@ -100,7 +101,13 @@ export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLette
   // pressed the old Hint, which only showed the pack, straight away), so the round's misses are its wrong
   // letters and these.
   const [hinted, setHinted] = useState<string[]>(() => initialHinted ?? [])
-  const misses = wrongGuesses + hinted.length
+  // On a word with a clue, the first Hint shows it, for one miss like the rest (Jay, 2026-12-16: "It does
+  // narrow it down quite a lot"): how many letters had been guessed when it did, so its pip falls in its
+  // place, null until then.
+  const [clueAt, setClueAt] = useState<number | null>(() => initialClueAt ?? null)
+  const clueHidden = Boolean(hint) && clueAt === null
+  const hintCount = hinted.length + (clueAt === null ? 0 : 1)
+  const misses = wrongGuesses + hintCount
   const [outcome, setOutcome] = useState<'win' | 'loss' | null>(null)
   // The letter whose guess completed the round, once won - see Keyboard.tsx's own comment on why
   // it's only ever set, never cleared (a fresh round is a fresh Game/Keyboard instance).
@@ -184,15 +191,15 @@ export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLette
   )
 
   useEffect(() => {
-    onProgress?.({ guessedLetters, hinted })
-  }, [guessedLetters, hinted, onProgress])
+    onProgress?.({ guessedLetters, hinted, clueAt })
+  }, [guessedLetters, hinted, clueAt, onProgress])
 
   // A letter landing on the word (a right guess or Hint's) that finishes it.
   const winWith = (next: string[], nextHinted: string[], letter: string): boolean => {
     const allRevealed = phrase.split('').every((c) => c === ' ' || next.includes(c))
     if (!allRevealed) return false
     roundOverRef.current = true
-    onSolved?.({ wrongGuesses, hints: nextHinted.length, guessCount: next.length - nextHinted.length })
+    onSolved?.({ wrongGuesses, hints: nextHinted.length + (clueAt === null ? 0 : 1), guessCount: next.length - nextHinted.length })
     setOutcome('win')
     // Drives the keyboard's own ripple (see Keyboard.tsx) - set in the same batch as
     // setOutcome so the ripple starts the instant the board freezes, not a tick later.
@@ -203,11 +210,18 @@ export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLette
     return true
   }
 
-  // Hint: a letter of the word, at random (pickHintLetter), for one miss. Off with one miss left, so it
-  // can never lose the round, and once the round is decided.
+  // Hint, for one miss: the clue first, on a word with one, then a letter of the word at random
+  // (pickHintLetter). Off with one miss left, so it can never lose the round, and once the round is
+  // decided.
   const hintDisabled = outcome !== null || misses >= maxWrong - 1
   const handleHint = () => {
     if (locked || roundOverRef.current || misses >= maxWrong - 1) return
+    if (clueHidden) {
+      setClueAt(guessedLetters.length)
+      gameHaptics.correctGuess()
+      playCorrect()
+      return
+    }
     const letter = pickHintLetter(phrase, guessedLetters)
     if (!letter) return
     const next = [...guessedLetters, letter]
@@ -219,7 +233,7 @@ export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLette
     winWith(next, nextHinted, letter)
   }
   // The lightbulb by the cog is the screen's (GameScreen draws the corners); the board hands it this.
-  useRegisterBoardHint(handleHint, hintDisabled, 'Reveals a letter, for one miss')
+  useRegisterBoardHint(handleHint, hintDisabled, clueHidden ? 'Shows the clue, for one miss' : 'Reveals a letter, for one miss')
 
   const handleGuess = (letter: string) => {
     if (locked || roundOverRef.current) return
@@ -232,10 +246,10 @@ export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLette
       setWrongGuesses(w)
       gameHaptics.wrongGuess()
       playWrong()
-      if (w + hinted.length >= maxWrong) {
+      if (w + hintCount >= maxWrong) {
         roundOverRef.current = true
         setKeyboardFalling(true)
-        onLost?.({ wrongGuesses: w, hints: hinted.length, guessCount: next.length - hinted.length })
+        onLost?.({ wrongGuesses: w, hints: hintCount, guessCount: next.length - hinted.length })
         // Stacks with the wrong-guess buzz above, same as a winning guess stacks its own correct
         // blip with the fanfare below - the final wrong guess is still a wrong guess first.
         playLoss()
@@ -267,9 +281,9 @@ export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLette
   })
 
   const CelebrationView = celebration.Component
-  // Every miss in the order it happened (guessedLetters is in guess order): a wrong letter, or a Hint,
-  // whose pip fills in the Hint pill's color. The screen reader's label spells them out.
-  const missList = guessedLetters.flatMap((letter) => (hinted.includes(letter) ? ['Hint'] : phrase.includes(letter) ? [] : [letter]))
+  // Every miss in the order it happened (guessedLetters is in guess order, the clue's Hint at clueAt): a
+  // wrong letter, or a Hint, whose pip fills in the tertiary. The screen reader's label spells them out.
+  const missList = [...guessedLetters, null].flatMap((letter, index) => [...(clueAt === index ? ['Clue'] : []), ...(letter === null ? [] : hinted.includes(letter) ? ['Hint'] : phrase.includes(letter) ? [] : [letter])])
   const pipsLabel = `Misses: ${misses} of ${maxWrong}${missList.length > 0 ? ` (${missList.join(', ')})` : ''}`
 
   return (
@@ -280,7 +294,7 @@ export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLette
           consistency (revealed as part of the same screen, not a beat ahead of it) rather than
           because they'd otherwise show anything wrong. */}
       <Animated.View testID='game-container' style={[styles.gameContainer, gameFadeStyle]}>
-        <PuzzleInfoRow difficultyTier={difficultyTier} packLabel={packLabel} hint={hint} started={gameReady} />
+        <PuzzleInfoRow difficultyTier={difficultyTier} packLabel={packLabel} hint={hint} clueShown={!clueHidden} started={gameReady} />
         <PuzzleStage mode={mode} phrase={phrase} guessedLetters={guessedLetters} wrongGuesses={misses} maxWrong={maxWrong} onReadyChange={setPuzzleStageReady} started={gameReady} />
         {/* Anchored to the keyboard (not the artwork, and not wherever PuzzleStage's own word-row
             centering happens to land it) - the pips are a "guesses remaining" readout, most useful
@@ -293,7 +307,7 @@ export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLette
         <View style={styles.pipRow} accessibilityLabel={pipsLabel}>
           {Array.from({ length: maxWrong }, (_, i) => {
             const filled = i < misses
-            const fill = missList[i] === 'Hint' ? theme.colors.tertiary : secondaryColor
+            const fill = missList[i] === 'Hint' || missList[i] === 'Clue' ? theme.colors.tertiary : secondaryColor
             return (
               // testID lives on this wrapping View, not the Svg itself: Svg has no single host node
               // of its own to carry one (it's a pure viewport around its children).

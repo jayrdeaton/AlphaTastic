@@ -19,12 +19,17 @@ export const toGamePayload = (puzzle: SavedPuzzle): GameStartPayload => {
 
 export const countWrongGuesses = (phrase: string, guessedLetters: string[]): number => guessedLetters.filter((letter) => !phrase.includes(letter)).length
 
+type RoundBoard = Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted' | 'clueAt'>
+
+// A round's Hints: the clue, on a word with one, and the letters after it.
+export const countHints = (round: Pick<SavedRound, 'hinted' | 'clueAt'>): number => round.hinted.length + (round.clueAt === null ? 0 : 1)
+
 // A round's misses: its wrong letters and its Hints, each of which costs one (Jay, 2026-12-16).
-export const countMisses = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted'>): number => (round.puzzle ? countWrongGuesses(round.puzzle.phrase, round.guessedLetters) : 0) + round.hinted.length
+export const countMisses = (round: RoundBoard): number => (round.puzzle ? countWrongGuesses(round.puzzle.phrase, round.guessedLetters) : 0) + countHints(round)
 
 // Whether a saved round already ended: every letter found, or the art's mistake limit reached. A
 // decided round was recorded the moment it ended (see GameScreen), so it never counts again.
-export const isRoundDecided = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted'>): boolean => {
+export const isRoundDecided = (round: RoundBoard): boolean => {
   const { puzzle, guessedLetters } = round
   if (!puzzle) return false
   if (countMisses(round) >= findMode(puzzle.modeId).maxMistakes) return true
@@ -32,11 +37,12 @@ export const isRoundDecided = (round: Pick<SavedRound, 'puzzle' | 'guessedLetter
 }
 
 // A round that would have to be abandoned (and counted as a loss) to start a different puzzle: it has
-// a guess on it and hasn't ended. A fresh round or one already decided costs nothing to leave.
-export const hasUnfinishedGuesses = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted'>): boolean => round.puzzle !== null && round.guessedLetters.length > 0 && !isRoundDecided(round)
+// a guess on it (a Hint counts, the clue's included) and hasn't ended. A fresh round or one already
+// decided costs nothing to leave.
+export const hasUnfinishedGuesses = (round: RoundBoard): boolean => round.puzzle !== null && (round.guessedLetters.length > 0 || round.clueAt !== null) && !isRoundDecided(round)
 
 // A round worth going back to from the loadout: a word on the board that hasn't ended yet.
-export const isRoundPlayable = (round: Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted'>): boolean => round.puzzle !== null && !isRoundDecided(round)
+export const isRoundPlayable = (round: RoundBoard): boolean => round.puzzle !== null && !isRoundDecided(round)
 
 // What a Pass & Play player leaving the table would take with them (see roundSlice's
 // removePnpPlayer), for the loadout to confirm first: their standing this session, and the word on the
@@ -63,9 +69,13 @@ const sanitizeRound = (value: unknown): SavedRound | null => {
   // Hint's letters are guessed letters of the word (a round saved before Hint cost a miss has none, and
   // is dropped).
   if (!isLetterList(value.guessedLetters) || !isLetterList(value.hinted)) return null
-  const { guessedLetters, hinted } = value
-  if (!hinted.every((letter) => guessedLetters.includes(letter) && (value.puzzle as SavedPuzzle | null)?.phrase.includes(letter))) return null
-  return { id: value.id, puzzle: value.puzzle, guessedLetters, hinted }
+  const { guessedLetters, hinted, clueAt } = value
+  const puzzle = value.puzzle as SavedPuzzle | null
+  if (!hinted.every((letter) => guessedLetters.includes(letter) && puzzle?.phrase.includes(letter))) return null
+  // The clue's Hint, only on a word with a clue, at a place among its letters (a round saved before the
+  // clue was a Hint has none, and is dropped).
+  if (clueAt !== null && !(typeof clueAt === 'number' && Number.isInteger(clueAt) && clueAt >= 0 && clueAt <= guessedLetters.length && Boolean(puzzle?.hint))) return null
+  return { id: value.id, puzzle, guessedLetters, hinted, clueAt: clueAt as number | null }
 }
 
 // Each player's solo round that passes, under a key a player could have, a guest seat's only while its

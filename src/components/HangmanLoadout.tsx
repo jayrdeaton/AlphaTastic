@@ -36,7 +36,7 @@ import { getFocusedSeat, getSeatIdentity, getStanding, hasStandings, type WordSo
 import { getPuzzleManifest, type PuzzleManifestItem } from '@/utils/puzzleCatalog'
 import { resolvePuzzle } from '@/utils/puzzlePicker'
 import { seatHasPuzzleTurns } from '@/utils/puzzleSession'
-import { getPnpRemovalLoss, isRoundPlayable } from '@/utils/roundState'
+import { getPnpRemovalLoss, hasUnfinishedGuesses, isRoundPlayable } from '@/utils/roundState'
 import { getManifestUnlockProgress } from '@/utils/unlocks'
 
 import { ArtRow } from './ArtRow'
@@ -350,6 +350,8 @@ export const useHangmanLoadout = (): GameLoadout => {
   const { requestStart, abandonDialog } = useStartSolo()
   const { autoSave, setAutoSave } = useAutoSaveCustom()
   const resumable = useSelector((state: RootState) => isRoundPlayable(selectSoloRound(state.round, playerKey)))
+  // A round with a guess (or a Hint) on it: Ready reads CONTINUE, with NEW beside it (see readyLabels).
+  const started = useSelector((state: RootState) => hasUnfinishedGuesses(selectSoloRound(state.round, playerKey)))
   // A word waiting to come back to at the table: half typed, handed off, or mid-guess.
   const wordWaiting = useSelector((state: RootState) => {
     const { pnp } = state.round
@@ -375,21 +377,24 @@ export const useHangmanLoadout = (): GameLoadout => {
   const goToSoloGame = useCallback(() => router.push(gameHref('solo')), [])
   const startPuzzle = useCallback((payload: GameStartPayload) => requestStart(payload, { onStarted: goToSoloGame }), [requestStart, goToSoloGame])
 
-  // The focused player's waiting round when there's one to go back to, otherwise a new draw from their
-  // whole selection. A round with a guess on it is always playable until it's decided, so the draw never
-  // replaces one: this never asks to abandon anything.
-  const playOwnRound = useCallback(() => {
-    if (resumable) {
-      goToSoloGame()
-      return
-    }
+  // A new draw from the focused player's whole selection. Over a round with a guess on it (NEW), requestStart
+  // asks "Abandon This Puzzle?" first and counts that round as a loss.
+  const drawNew = useCallback(() => {
     const result = resolvePuzzle({ sourceMode: 'random', difficulty, mode, customPhrase: '', customHint: '' }, selectedPackKeys, unlockMap)
     if (!result.ok) {
       void alert('No Puzzles Available', result.error)
       return
     }
     startPuzzle(result.payload)
-  }, [resumable, goToSoloGame, difficulty, mode, selectedPackKeys, unlockMap, startPuzzle])
+  }, [difficulty, mode, selectedPackKeys, unlockMap, startPuzzle])
+
+  // The focused player's waiting round when there's one to go back to, otherwise a new draw. A round with a
+  // guess on it is always playable until it's decided, so Ready never replaces one: it never asks to abandon
+  // anything (NEW does).
+  const playOwnRound = useCallback(() => {
+    if (resumable) goToSoloGame()
+    else drawNew()
+  }, [resumable, goToSoloGame, drawNew])
 
   // The table on the packs: the pack turn under way, or the next one (the fair pick), on the solo game from
   // this door (gameHref('solo', 'pnp')), which makes the turn's player the active one and puts their own
@@ -520,6 +525,9 @@ export const useHangmanLoadout = (): GameLoadout => {
     table,
     onReady,
     readyDisabled,
+    readyLabel: readyLabel(!single, started),
+    readyHint: readyHint(!single, started),
+    secondAction: single && started ? { label: 'NEW', onPress: drawNew, accessibilityHint: NEW_HINT, disabled: selectedPacks.length === 0 } : undefined,
     overlays: (
       <>
         {/* With two or more the packs are only browsed: every puzzle comes by turns, from each player's own
@@ -530,6 +538,16 @@ export const useHangmanLoadout = (): GameLoadout => {
     )
   }
 }
+
+// What Ready says, on every game's page (Jay, 2026-12-16, of READY? over a New Puzzle link: "they should be in line,
+// and it should be continue or new or something like that", then "When nothings started I think it should just be
+// NEW PUZZLE, on it's own, not READY?"). Playing alone: NEW PUZZLE with nothing started (a puzzle waiting untouched is
+// new to the player too), or CONTINUE once one is, with NEW beside it (NEW_HINT). At a table of two or more, READY?
+// (no label of its own): there it starts the next player's turn, or the players' words.
+export const readyLabel = (table: boolean, started: boolean): string | undefined => (table ? undefined : started ? 'CONTINUE' : 'NEW PUZZLE')
+export const readyHint = (table: boolean, started: boolean): string | undefined => (table ? undefined : started ? 'Continues your puzzle' : 'Starts a new puzzle')
+// NEW, beside CONTINUE: a new puzzle over the one started, after "Abandon This Puzzle?".
+export const NEW_HINT = 'Abandons your puzzle, counted as a loss'
 
 // What a seat leaving would take with it, for its confirm, or null when nothing goes and it leaves at once:
 // its standing in Hangman or its points in a puzzle game, and a word waiting for it. Every game's page asks

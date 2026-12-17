@@ -72,7 +72,7 @@ const GAME_HREF = { pathname: '/play/[game]', params: { game: 'hangman', mode: '
 // abandon records. Everything is the guest's unless a test says otherwise.
 const soloRound = (playerKey = GUEST_PLAYER_KEY) => selectSoloRound(store.getState().round, playerKey)
 const stats = () => store.getState().achievements.stats
-const saveGuesses = (guessedLetters: string[], playerKey = GUEST_PLAYER_KEY) => store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [] }))
+const saveGuesses = (guessedLetters: string[], playerKey = GUEST_PLAYER_KEY) => store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [], clueAt: null }))
 
 // A solo round as the game screen leaves it: a DOG puzzle on the Classic art (six mistakes), with
 // whatever guesses are already on the board.
@@ -181,7 +181,8 @@ const setFocused = async (screen: Screen, focused: boolean) => {
 }
 
 const N = MANIFEST.length
-const ready = (screen: Screen) => screen.getByLabelText('READY?')
+// Ready, whatever it says: NEW PUZZLE playing alone with nothing started, CONTINUE once a round is (see readyLabels).
+const ready = (screen: Screen) => within(screen.getByTestId('ready-holder')).getByRole('button')
 // The packs card is one button, named by what it says ("12 of 58 packs. Brands & Products, ...").
 const packsCard = (screen: Screen) => screen.getByLabelText(/ packs\. /)
 const choosePacks = (screen: Screen) => within(screen.getByTestId('packs-screen-panel'))
@@ -279,7 +280,7 @@ describe('LoadoutScreen (Single Player)', () => {
       expect(config).toMatchObject({ sourceMode: 'random', difficulty: 'hard', mode: lettersMode })
       expect(packKeys).toEqual(MANIFEST.map((item) => item.key))
       // A draw over more than one pack keeps drawing from the selection on Next.
-      expect(soloRound()).toMatchObject({ id: 1, guessedLetters: [], hinted: [], puzzle: { modeId: 'letters', sourceMode: 'random', difficultyTier: 'hard', packScope: 'selection' } })
+      expect(soloRound()).toMatchObject({ id: 1, guessedLetters: [], hinted: [], clueAt: null, puzzle: { modeId: 'letters', sourceMode: 'random', difficultyTier: 'hard', packScope: 'selection' } })
       expect(mockRouter.push).toHaveBeenCalledTimes(1)
       expect(mockRouter.push).toHaveBeenCalledWith(GAME_HREF)
     })
@@ -295,6 +296,57 @@ describe('LoadoutScreen (Single Player)', () => {
       expect(soloRound()).toEqual(before)
       expect(mockResolvePuzzle).not.toHaveBeenCalled()
       expect(screen.queryByText('Abandon This Puzzle?')).toBeNull()
+    })
+
+    // Jay, 2026-12-16, of READY? over a New Puzzle link: "they should be in line, and it should be continue or new",
+    // then "When nothings started I think it should just be NEW PUZZLE, on it's own, not READY?". As on the puzzle games'.
+    it('says NEW PUZZLE, on its own, with nothing started, an untouched round included', async () => {
+      const fresh = await renderLoadout()
+      expect(ready(fresh)).toHaveAccessibleName('NEW PUZZLE')
+      expect(fresh.queryByTestId('second-action-holder')).toBeNull()
+      await fresh.unmount()
+
+      seedSoloRound([])
+      const untouched = await renderLoadout()
+      expect(ready(untouched)).toHaveAccessibleName('NEW PUZZLE')
+      expect(untouched.queryByTestId('second-action-holder')).toBeNull()
+    })
+
+    it('says CONTINUE beside NEW once a round has a guess on it, and READY? at a table of two', async () => {
+      seedSoloRound(['Q'])
+      const screen = await renderLoadout()
+
+      const row = within(screen.getByTestId('ready-row'))
+      expect(row.getByLabelText('CONTINUE')).toBeTruthy()
+      expect(row.getByLabelText('NEW')).toBeTruthy()
+      expect(screen.queryByLabelText('READY?')).toBeNull()
+      await screen.unmount()
+
+      // Two at the table take turns from the packs: Ready starts the next player's.
+      store.dispatch(roundActions.addPnpPlayer())
+      const table = await renderLoadout()
+      expect(table.getByLabelText('READY?')).toBeTruthy()
+      expect(table.queryByTestId('second-action-holder')).toBeNull()
+    })
+
+    it('abandons the round from NEW once confirmed, counting the loss, then draws a new one', async () => {
+      // DOG: D right, Q wrong.
+      const before = seedSoloRound(['D', 'Q'])
+      const screen = await renderLoadout()
+
+      await fireEvent.press(screen.getByLabelText('NEW'))
+      expect(screen.getByText('Abandon This Puzzle?')).toBeTruthy()
+      await fireEvent.press(screen.getByText('Cancel'))
+      expect(soloRound()).toEqual(before)
+      expect(stats().solo.losses).toBe(0)
+      expect(mockRouter.push).not.toHaveBeenCalled()
+
+      await fireEvent.press(screen.getByLabelText('NEW'))
+      await fireEvent.press(screen.getByText('Abandon'))
+      expect(stats().solo).toMatchObject({ played: 1, losses: 1, wins: 0 })
+      expect(mockResolvePuzzle).toHaveBeenCalledTimes(2)
+      expect(soloRound()).toMatchObject({ id: before.id + 1, guessedLetters: [] })
+      expect(mockRouter.push).toHaveBeenCalledWith(GAME_HREF)
     })
 
     // The game screen recorded a decided round the moment it ended, so leaving it costs nothing more.

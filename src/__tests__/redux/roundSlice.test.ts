@@ -14,18 +14,18 @@ const puzzle = (overrides: Partial<SavedPuzzle> = {}): SavedPuzzle => ({ phrase:
 const TABLE_OF_TWO: RoundState = [roundActions.addPnpPlayer(), roundActions.setPnpSource('write')].reduce<RoundState>((next, action) => reducer(next, action), initialRoundState)
 const run = (actions: RoundAction[], state: RoundState = TABLE_OF_TWO): RoundState => actions.reduce<RoundState>((next, action) => reducer(next, action), state)
 const startSolo = (overrides: Partial<SavedPuzzle> = {}, playerKey = GUEST_PLAYER_KEY) => roundActions.startSolo({ playerKey, puzzle: puzzle(overrides) })
-const saveSolo = (guessedLetters: string[], hinted: string[] = [], playerKey = GUEST_PLAYER_KEY) => roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted })
+const saveSolo = (guessedLetters: string[], hinted: string[] = [], playerKey = GUEST_PLAYER_KEY, clueAt: number | null = null) => roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted, clueAt })
 const guest = (state: RoundState) => selectSoloRound(state, GUEST_PLAYER_KEY)
 
 // The guest's solo round mid-game and a Pass & Play round mid-game, to check each action leaves the
 // other alone.
-const midGame = (): RoundState => run([startSolo({ phrase: 'SOLO WORD', packKey: 'phrases', puzzleId: 'phrases:1' }), saveSolo(['S', 'Z'], ['S']), roundActions.startPnpAuthoring(), roundActions.setPnpWord(puzzle({ phrase: 'PASS WORD', sourceMode: 'custom' })), roundActions.startPnpPlaying(), roundActions.savePnpProgress({ guessedLetters: ['P', 'Q'], hinted: ['P'] })])
+const midGame = (): RoundState => run([startSolo({ phrase: 'SOLO WORD', packKey: 'phrases', puzzleId: 'phrases:1' }), saveSolo(['S', 'Z'], ['S']), roundActions.startPnpAuthoring(), roundActions.setPnpWord(puzzle({ phrase: 'PASS WORD', sourceMode: 'custom' })), roundActions.startPnpPlaying(), roundActions.savePnpProgress({ guessedLetters: ['P', 'Q'], hinted: ['P'], clueAt: null })])
 
 describe('roundSlice', () => {
   it('starts with no solo rounds, an empty Pass & Play round for a fresh table of one and no game open', () => {
     expect(reducer(undefined, { type: '@@INIT' })).toEqual({
       solo: {},
-      pnp: { id: 0, puzzle: null, guessedLetters: [], hinted: [], phase: null, session: createDefaultPnpSession() },
+      pnp: { id: 0, puzzle: null, guessedLetters: [], hinted: [], clueAt: null, phase: null, session: createDefaultPnpSession() },
       activeMode: null,
       activeDoor: null,
       puzzleSessions: {},
@@ -34,7 +34,7 @@ describe('roundSlice', () => {
   })
 
   it('reads a player with no solo round saved as an empty one, the same object every time', () => {
-    expect(guest(initialRoundState)).toEqual({ id: 0, puzzle: null, guessedLetters: [], hinted: [] })
+    expect(guest(initialRoundState)).toEqual({ id: 0, puzzle: null, guessedLetters: [], hinted: [], clueAt: null })
     expect(selectSoloRound(initialRoundState, OTHER)).toBe(guest(initialRoundState))
   })
 })
@@ -44,7 +44,7 @@ describe('the solo round', () => {
     const before = midGame()
     const next = reducer(before, startSolo({ phrase: 'NEW ONE' }))
 
-    expect(guest(next)).toEqual({ id: guest(before).id + 1, puzzle: puzzle({ phrase: 'NEW ONE' }), guessedLetters: [], hinted: [] })
+    expect(guest(next)).toEqual({ id: guest(before).id + 1, puzzle: puzzle({ phrase: 'NEW ONE' }), guessedLetters: [], hinted: [], clueAt: null })
   })
 
   // Game is keyed on the id, so the same phrase twice in a row still has to remount it.
@@ -60,14 +60,14 @@ describe('the solo round', () => {
     const before = midGame()
     const next = reducer(before, roundActions.clearSolo(GUEST_PLAYER_KEY))
 
-    expect(guest(next)).toEqual({ id: guest(before).id + 1, puzzle: null, guessedLetters: [], hinted: [] })
+    expect(guest(next)).toEqual({ id: guest(before).id + 1, puzzle: null, guessedLetters: [], hinted: [], clueAt: null })
   })
 
   it("saveSoloProgress saves the guesses and Hint's letters on the same round, without a new id", () => {
     const before = run([startSolo()])
     const next = reducer(before, saveSolo(['H', 'X'], ['H']))
 
-    expect(guest(next)).toEqual({ ...guest(before), guessedLetters: ['H', 'X'], hinted: ['H'] })
+    expect(guest(next)).toEqual({ ...guest(before), guessedLetters: ['H', 'X'], hinted: ['H'], clueAt: null })
   })
 
   // Nothing to save the guesses onto: a stray save never makes up a round.
@@ -88,8 +88,8 @@ describe("each player's own solo round", () => {
   it("keeps every player's round, ids and guesses apart", () => {
     const next = run([startSolo({ phrase: 'GUEST WORD' }), saveSolo(['G']), startSolo({ phrase: 'OTHER WORD' }, OTHER), startSolo({ phrase: 'OTHER AGAIN' }, OTHER), saveSolo(['O', 'Z'], ['O'], OTHER)])
 
-    expect(guest(next)).toEqual({ id: 1, puzzle: puzzle({ phrase: 'GUEST WORD' }), guessedLetters: ['G'], hinted: [] })
-    expect(selectSoloRound(next, OTHER)).toEqual({ id: 2, puzzle: puzzle({ phrase: 'OTHER AGAIN' }), guessedLetters: ['O', 'Z'], hinted: ['O'] })
+    expect(guest(next)).toEqual({ id: 1, puzzle: puzzle({ phrase: 'GUEST WORD' }), guessedLetters: ['G'], hinted: [], clueAt: null })
+    expect(selectSoloRound(next, OTHER)).toEqual({ id: 2, puzzle: puzzle({ phrase: 'OTHER AGAIN' }), guessedLetters: ['O', 'Z'], hinted: ['O'], clueAt: null })
   })
 
   it("clearSolo and removeSolo touch only that player's round", () => {
@@ -110,7 +110,7 @@ describe("a player's new packs or difficulty", () => {
     const before = run([nhl()])
     const next = reducer(before, setPacks(['animals']))
 
-    expect(guest(next)).toEqual({ id: guest(before).id + 1, puzzle: null, guessedLetters: [], hinted: [] })
+    expect(guest(next)).toEqual({ id: guest(before).id + 1, puzzle: null, guessedLetters: [], hinted: [], clueAt: null })
   })
 
   it('drops an untouched round of another difficulty', () => {
@@ -199,7 +199,7 @@ describe('setPnpSeatProfile', () => {
   const seat = (id: string, profile: { id: string; name: string } | null) => roundActions.setPnpSeatProfile({ id, profile })
 
   it("seats a profile under the profile's name, keeping the seat's id, standing and turn", () => {
-    const before = run([roundActions.startPnpAuthoring(), roundActions.setPnpWord(puzzle({ phrase: 'CAT', sourceMode: 'custom' })), roundActions.startPnpPlaying(), roundActions.savePnpProgress({ guessedLetters: ['C', 'A', 'T'], hinted: [] }), roundActions.recordPnpResult({ roundId: 1, result: 'win' })])
+    const before = run([roundActions.startPnpAuthoring(), roundActions.setPnpWord(puzzle({ phrase: 'CAT', sourceMode: 'custom' })), roundActions.startPnpPlaying(), roundActions.savePnpProgress({ guessedLetters: ['C', 'A', 'T'], hinted: [], clueAt: null }), roundActions.recordPnpResult({ roundId: 1, result: 'win' })])
     const next = reducer(before, seat('p2', ALICE))
 
     expect(players(next)).toEqual([
@@ -318,15 +318,15 @@ describe('the Pass & Play round', () => {
     const before = midGame()
     const next = reducer(before, roundActions.startPnpAuthoring())
 
-    expect(next.pnp).toEqual({ id: before.pnp.id + 1, puzzle: null, guessedLetters: [], hinted: [], phase: 'authoring', session: before.pnp.session })
+    expect(next.pnp).toEqual({ id: before.pnp.id + 1, puzzle: null, guessedLetters: [], hinted: [], clueAt: null, phase: 'authoring', session: before.pnp.session })
   })
 
   // Game has been drawing this word live since composing began, so finalizing it must not remount it.
   it('setPnpWord keeps the id, sets the word with no guesses or hint, and hands off', () => {
-    const before = run([roundActions.startPnpAuthoring(), roundActions.savePnpProgress({ guessedLetters: ['A'], hinted: ['A'] })])
+    const before = run([roundActions.startPnpAuthoring(), roundActions.savePnpProgress({ guessedLetters: ['A'], hinted: ['A'], clueAt: null })])
     const next = reducer(before, roundActions.setPnpWord(puzzle({ phrase: 'SECRET', sourceMode: 'custom', hint: 'Shh' })))
 
-    expect(next.pnp).toEqual({ id: before.pnp.id, puzzle: puzzle({ phrase: 'SECRET', sourceMode: 'custom', hint: 'Shh' }), guessedLetters: [], hinted: [], phase: 'handoff', session: before.pnp.session })
+    expect(next.pnp).toEqual({ id: before.pnp.id, puzzle: puzzle({ phrase: 'SECRET', sourceMode: 'custom', hint: 'Shh' }), guessedLetters: [], hinted: [], clueAt: null, phase: 'handoff', session: before.pnp.session })
   })
 
   it('setPnpDraft saves the word and hint being typed on the same round, without a new id', () => {
@@ -365,7 +365,7 @@ describe('the Pass & Play round', () => {
     const before = run([roundActions.startPnpAuthoring(), roundActions.setPnpDraft({ answer: 'Secret', hint: 'Shh' })])
     const next = reducer(before, roundActions.setPnpWord(puzzle({ phrase: 'SECRET', sourceMode: 'custom', hint: 'Shh' })))
 
-    expect(next.pnp).toStrictEqual({ id: before.pnp.id, puzzle: puzzle({ phrase: 'SECRET', sourceMode: 'custom', hint: 'Shh' }), guessedLetters: [], hinted: [], phase: 'handoff', session: before.pnp.session })
+    expect(next.pnp).toStrictEqual({ id: before.pnp.id, puzzle: puzzle({ phrase: 'SECRET', sourceMode: 'custom', hint: 'Shh' }), guessedLetters: [], hinted: [], clueAt: null, phase: 'handoff', session: before.pnp.session })
   })
 
   it.each([
@@ -375,7 +375,7 @@ describe('the Pass & Play round', () => {
     const before = run([roundActions.startPnpAuthoring(), roundActions.setPnpDraft({ answer: 'CAT', hint: 'A pet' })])
     const next = reducer(before, action)
 
-    expect(next.pnp).toStrictEqual({ id: before.pnp.id + 1, puzzle: null, guessedLetters: [], hinted: [], phase: 'authoring', session: before.pnp.session })
+    expect(next.pnp).toStrictEqual({ id: before.pnp.id + 1, puzzle: null, guessedLetters: [], hinted: [], clueAt: null, phase: 'authoring', session: before.pnp.session })
   })
 
   it('startPnpPlaying moves on from the hand-off without touching the round', () => {
@@ -387,14 +387,14 @@ describe('the Pass & Play round', () => {
 
   it("savePnpProgress saves the guesses and Hint's letters on the same round, keeping its phase", () => {
     const before = run([roundActions.startPnpAuthoring(), roundActions.setPnpWord(puzzle()), roundActions.startPnpPlaying()])
-    const next = reducer(before, roundActions.savePnpProgress({ guessedLetters: ['L', 'Q'], hinted: ['L'] }))
+    const next = reducer(before, roundActions.savePnpProgress({ guessedLetters: ['L', 'Q'], hinted: ['L'], clueAt: null }))
 
-    expect(next.pnp).toEqual({ ...before.pnp, guessedLetters: ['L', 'Q'], hinted: ['L'] })
+    expect(next.pnp).toEqual({ ...before.pnp, guessedLetters: ['L', 'Q'], hinted: ['L'], clueAt: null })
   })
 
   it('never touches the solo round or the open game', () => {
     const before = run([roundActions.setActiveMode('pnp')], midGame())
-    const next = run([roundActions.startPnpAuthoring(), roundActions.setPnpDraft({ answer: 'CAT', hint: '' }), roundActions.setPnpWord(puzzle()), roundActions.startPnpPlaying(), roundActions.savePnpProgress({ guessedLetters: ['A'], hinted: [] }), roundActions.recordPnpResult({ roundId: before.pnp.id + 1, result: 'win' }), roundActions.addPnpPlayer(), roundActions.focusPnpSeat('p3'), roundActions.setPnpSource('packs'), roundActions.removePnpPlayer('p3'), roundActions.startPnpSession()], before)
+    const next = run([roundActions.startPnpAuthoring(), roundActions.setPnpDraft({ answer: 'CAT', hint: '' }), roundActions.setPnpWord(puzzle()), roundActions.startPnpPlaying(), roundActions.savePnpProgress({ guessedLetters: ['A'], hinted: [], clueAt: null }), roundActions.recordPnpResult({ roundId: before.pnp.id + 1, result: 'win' }), roundActions.addPnpPlayer(), roundActions.focusPnpSeat('p3'), roundActions.setPnpSource('packs'), roundActions.removePnpPlayer('p3'), roundActions.startPnpSession()], before)
 
     expect(next.solo).toEqual(before.solo)
     expect(next.activeMode).toBe('pnp')
@@ -407,7 +407,7 @@ describe('the Pass & Play session', () => {
   const word = puzzle({ phrase: 'CAT', sourceMode: 'custom' })
   // A round on the board in play, and the same round guessed to its end (CAT, solved or missed).
   const inPlay = (state: RoundState = TABLE_OF_TWO): RoundState => run([roundActions.startPnpAuthoring(), roundActions.setPnpWord(word), roundActions.startPnpPlaying()], state)
-  const decide = (state: RoundState, result: 'win' | 'loss' = 'win'): RoundState => run([roundActions.savePnpProgress({ guessedLetters: result === 'win' ? ['C', 'A', 'T'] : ['Z', 'X', 'Q', 'W', 'E', 'R'], hinted: [] }), roundActions.recordPnpResult({ roundId: state.pnp.id, result })], state)
+  const decide = (state: RoundState, result: 'win' | 'loss' = 'win'): RoundState => run([roundActions.savePnpProgress({ guessedLetters: result === 'win' ? ['C', 'A', 'T'] : ['Z', 'X', 'Q', 'W', 'E', 'R'], hinted: [], clueAt: null }), roundActions.recordPnpResult({ roundId: state.pnp.id, result })], state)
   const threePlayers = (): RoundState => run([roundActions.addPnpPlayer()])
 
   describe('recordPnpResult', () => {
@@ -512,7 +512,7 @@ describe('the Pass & Play session', () => {
       const before = run([roundActions.setPnpSeatProfile({ id: 'p2', profile: { id: OTHER, name: 'Bo' } })], played())
       const next = reducer(before, roundActions.startPnpSession())
 
-      expect(next.pnp).toEqual({ id: before.pnp.id + 1, puzzle: null, guessedLetters: [], hinted: [], phase: 'authoring', session: { ...session(before), standings: {}, writerId: 'p1', guesserId: 'p2', recordedRoundId: null } })
+      expect(next.pnp).toEqual({ id: before.pnp.id + 1, puzzle: null, guessedLetters: [], hinted: [], clueAt: null, phase: 'authoring', session: { ...session(before), standings: {}, writerId: 'p1', guesserId: 'p2', recordedRoundId: null } })
     })
   })
 
@@ -766,7 +766,7 @@ describe('pack turns', () => {
 
   // The standings are the seat's, whichever way it played.
   it('shares the standings with written words, both ways', () => {
-    const written = run([roundActions.startPnpAuthoring(), roundActions.setPnpWord(puzzle({ phrase: 'CAT', sourceMode: 'custom' })), roundActions.startPnpPlaying(), roundActions.savePnpProgress({ guessedLetters: ['C', 'A', 'T'], hinted: [] })], table())
+    const written = run([roundActions.startPnpAuthoring(), roundActions.setPnpWord(puzzle({ phrase: 'CAT', sourceMode: 'custom' })), roundActions.startPnpPlaying(), roundActions.savePnpProgress({ guessedLetters: ['C', 'A', 'T'], hinted: [], clueAt: null })], table())
     const both = run([roundActions.recordPnpResult({ roundId: written.pnp.id, result: 'win' }), roundActions.startPackTurn()], written)
 
     // p2 guessed the written word, so the fair pick is the first of the two who haven't played.

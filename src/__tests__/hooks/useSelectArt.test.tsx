@@ -26,7 +26,7 @@ const playerArt = (playerKey = GUEST_PLAYER_KEY) => store.getState().playerSetti
 const soloRound = (playerKey = GUEST_PLAYER_KEY) => selectSoloRound(store.getState().round, playerKey)
 const seedSoloRound = (playerKey = GUEST_PLAYER_KEY) => {
   store.dispatch(roundActions.startSolo({ playerKey, puzzle: { phrase: 'DOG', modeId: DEFAULT_MODE.id, sourceMode: 'random' } }))
-  store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters: ['D', 'Q', 'O'], hinted: ['O'] }))
+  store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters: ['D', 'Q', 'O'], hinted: ['O'], clueAt: null }))
 }
 
 describe('useSelectArt', () => {

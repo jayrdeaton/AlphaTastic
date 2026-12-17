@@ -73,7 +73,7 @@ const seedPnp = (phase: PnpPhase, guessedLetters: string[] = []) => {
   store.dispatch(roundActions.setPnpWord(savedCat))
   if (phase === 'handoff') return
   store.dispatch(roundActions.startPnpPlaying())
-  store.dispatch(roundActions.savePnpProgress({ guessedLetters, hinted: [] }))
+  store.dispatch(roundActions.savePnpProgress({ guessedLetters, hinted: [], clueAt: null }))
 }
 
 // A prompt left with this typed into it, as the screen saves it on every keystroke.
@@ -1037,7 +1037,7 @@ describe('GameScreen - pass and play', () => {
     // passes it: the word and the phase are checked separately), and no round action produces it. So
     // the screen reads its round from a store built from that blob, under the app's own Providers.
     it('starts a new prompt for a saved hand-off whose word went missing', async () => {
-      const blob = { solo: initialRoundState.solo, pnp: { id: 4, puzzle: null, guessedLetters: [], hinted: [], phase: 'handoff' }, activeMode: 'pnp' }
+      const blob = { solo: initialRoundState.solo, pnp: { id: 4, puzzle: null, guessedLetters: [], hinted: [], clueAt: null, phase: 'handoff' }, activeMode: 'pnp' }
       const roundStore = configureStore({ reducer: { round: roundReducer, activePlayer: activePlayerReducer, playerTheme: playerThemeReducer, profiles: profilesReducer }, preloadedState: { round: sanitizeRoundState(blob) } })
       expect(roundStore.getState().round.pnp).toMatchObject({ phase: 'handoff', puzzle: null })
 
@@ -1208,7 +1208,7 @@ describe('LoadoutScreen - pass and play', () => {
 
     it('never touches the solo round left waiting', async () => {
       store.dispatch(roundActions.startSolo({ playerKey: GUEST_PLAYER_KEY, puzzle: { phrase: 'DOG', modeId: DEFAULT_MODE.id, sourceMode: 'random', packKey: 'pack-1', packLabel: 'Test Pack', puzzleId: 'puzzle-1', difficultyTier: 'easy' } }))
-      store.dispatch(roundActions.saveSoloProgress({ playerKey: GUEST_PLAYER_KEY, guessedLetters: ['D', 'O'], hinted: ['O'] }))
+      store.dispatch(roundActions.saveSoloProgress({ playerKey: GUEST_PLAYER_KEY, guessedLetters: ['D', 'O'], hinted: ['O'], clueAt: null }))
       const solo = selectSoloRound(store.getState().round, GUEST_PLAYER_KEY)
       playOneRound()
       const utils = await renderLoadout()

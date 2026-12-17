@@ -16,7 +16,7 @@ import { GUEST_PLAYER_KEY } from '@/utils/players'
 // Everything is the guest's unless a test says otherwise.
 const soloRound = (playerKey = GUEST_PLAYER_KEY) => selectSoloRound(store.getState().round, playerKey)
 const stats = () => store.getState().achievements.stats
-const saveGuesses = (guessedLetters: string[], playerKey = GUEST_PLAYER_KEY) => store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [] }))
+const saveGuesses = (guessedLetters: string[], playerKey = GUEST_PLAYER_KEY) => store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [], clueAt: null }))
 
 // The round left waiting on the board: DOG on the Classic art (six mistakes), with these guesses.
 const seedSoloRound = (guessedLetters: string[] = [], playerKey = GUEST_PLAYER_KEY) => {
@@ -68,7 +68,7 @@ describe('useStartSolo', () => {
 
     expect(onStarted).toHaveBeenCalledTimes(1)
     // Saved by art id, since a GameMode can't be persisted itself.
-    expect(soloRound()).toEqual({ id: 1, guessedLetters: [], hinted: [], puzzle: { phrase: 'FISH', modeId: 'letters', sourceMode: 'random', packKey: 'next-pack', packLabel: 'Next Pack', puzzleId: 'next-puzzle', difficultyTier: 'medium', packScope: 'single' } })
+    expect(soloRound()).toEqual({ id: 1, guessedLetters: [], hinted: [], clueAt: null, puzzle: { phrase: 'FISH', modeId: 'letters', sourceMode: 'random', packKey: 'next-pack', packLabel: 'Next Pack', puzzleId: 'next-puzzle', difficultyTier: 'medium', packScope: 'single' } })
     expect(screen.queryByText('Abandon This Puzzle?')).toBeNull()
   })
 
@@ -180,7 +180,7 @@ describe('useStartSolo', () => {
     expect(stats().lettersGuessed).toBe(0)
     expect(store.getState().achievements.unlocked).not.toHaveProperty('first_game_played')
     expect(soloRound().id).toBeGreaterThan(before.id)
-    expect(soloRound()).toMatchObject({ guessedLetters: [], hinted: [], puzzle: { phrase: 'FISH', modeId: 'letters' } })
+    expect(soloRound()).toMatchObject({ guessedLetters: [], hinted: [], clueAt: null, puzzle: { phrase: 'FISH', modeId: 'letters' } })
     expect(onStarted).toHaveBeenCalledTimes(1)
     expect(onCancelled).not.toHaveBeenCalled()
     expect(screen.queryByText('Abandon This Puzzle?')).toBeNull()

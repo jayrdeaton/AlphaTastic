@@ -5,7 +5,7 @@ import { useDispatch, useStore } from 'react-redux'
 import { roundActions, selectSoloRound } from '@/redux/roundSlice'
 import type { RootState } from '@/redux/store'
 import type { GameStartPayload } from '@/types/gameSession'
-import { countWrongGuesses, hasUnfinishedGuesses, toSavedPuzzle } from '@/utils/roundState'
+import { countHints, countWrongGuesses, hasUnfinishedGuesses, toSavedPuzzle } from '@/utils/roundState'
 
 import { type ActivePlayer, useActivePlayer } from './useActivePlayer'
 import { useGameStats } from './useGameStats'
@@ -64,7 +64,7 @@ export const useStartSolo = (): { requestStart: (payload: GameStartPayload, call
       // An abandon has no round-end card, so anything it unlocks (the first puzzle played, a day
       // streak rung) gets the fleet's achievement toast instead, the same as a new custom pack's,
       // naming the owner when they're a profile.
-      showUnlockToasts(recordSoloRound({ result: 'loss', wrongGuesses: countWrongGuesses(puzzle.phrase, guessedLetters), hints: hinted.length, guessCount: guessedLetters.length - hinted.length }, owner.profileId), owner.profileId)
+      showUnlockToasts(recordSoloRound({ result: 'loss', wrongGuesses: countWrongGuesses(puzzle.phrase, guessedLetters), hints: countHints(solo), guessCount: guessedLetters.length - hinted.length }, owner.profileId), owner.profileId)
     }
     setPending(null)
     start(pending.payload, pending.callbacks, owner)

@@ -49,6 +49,10 @@ export type SavedRound = {
   guessedLetters: string[]
   // The letters Hint revealed, each costing a miss (Jay, 2026-12-16), in guessedLetters too.
   hinted: string[]
+  // How many letters had been guessed when Hint showed the clue, null until it does. On a word with a
+  // clue it's the first Hint, for one miss like any other (Jay, 2026-12-16), and where it falls among the
+  // letters puts its pip in its place.
+  clueAt: number | null
 }
 
 // `draft` is the word and hint being typed while composing, kept so leaving the prompt (or the app)
@@ -77,11 +81,11 @@ export type RoundState = {
   puzzleBoards: PuzzleBoards
 }
 
-export type RoundProgress = { guessedLetters: string[]; hinted: string[] }
+export type RoundProgress = { guessedLetters: string[]; hinted: string[]; clueAt: number | null }
 
 type PlayerPayload<T> = PayloadAction<{ playerKey: PlayerKey } & T>
 
-const emptyRound = (id: number): SavedRound => ({ id, puzzle: null, guessedLetters: [], hinted: [] })
+const emptyRound = (id: number): SavedRound => ({ id, puzzle: null, guessedLetters: [], hinted: [], clueAt: null })
 
 // What a player with no solo round saved reads: one constant, so a selector reading it doesn't hand
 // its component a new object every time.
@@ -110,7 +114,7 @@ const nextSoloId = (state: RoundState, playerKey: PlayerKey): number => (state.s
 // but a board's round is never pulled out from under it).
 const dropUnfitSolo = (state: RoundState, playerKey: PlayerKey, fits: (puzzle: SavedPuzzle) => boolean): void => {
   const solo = state.solo[playerKey]
-  if (state.activeMode === 'solo' || !solo?.puzzle || solo.guessedLetters.length > 0 || solo.puzzle.sourceMode !== 'random' || fits(solo.puzzle)) return
+  if (state.activeMode === 'solo' || !solo?.puzzle || solo.guessedLetters.length > 0 || solo.clueAt !== null || solo.puzzle.sourceMode !== 'random' || fits(solo.puzzle)) return
   state.solo[playerKey] = emptyRound(nextSoloId(state, playerKey))
 }
 
@@ -127,6 +131,7 @@ const openPrompt = (pnp: PnpRound): void => {
   pnp.puzzle = null
   pnp.guessedLetters = []
   pnp.hinted = []
+  pnp.clueAt = null
   pnp.phase = 'authoring'
   delete pnp.draft
   pnp.session.guesserId = pickFairGuesser(pnp.session, pnp.session.writerId)
@@ -172,6 +177,7 @@ const roundSlice = createSlice({
       if (!slot) return
       slot.guessedLetters = action.payload.guessedLetters
       slot.hinted = action.payload.hinted
+      slot.clueAt = action.payload.clueAt
     },
     // A forgotten profile's waiting rounds, Hangman's and every puzzle game's, or a guest seat's once the
     // seat has left the table (see usePlayerData's forgetPlayer and forgetGuestSeat).
@@ -294,6 +300,7 @@ const roundSlice = createSlice({
       state.pnp.puzzle = action.payload
       state.pnp.guessedLetters = []
       state.pnp.hinted = []
+      state.pnp.clueAt = null
       state.pnp.phase = 'handoff'
     },
     startPnpPlaying: (state) => {
@@ -302,6 +309,7 @@ const roundSlice = createSlice({
     savePnpProgress: (state, action: PayloadAction<RoundProgress>) => {
       state.pnp.guessedLetters = action.payload.guessedLetters
       state.pnp.hinted = action.payload.hinted
+      state.pnp.clueAt = action.payload.clueAt
     },
     // The round on the board just ended: one more word for its guesser, and one more solved on a win.
     // Counted once per round id, so its end being reported again (the round resumed after a relaunch

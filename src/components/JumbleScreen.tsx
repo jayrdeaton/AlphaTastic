@@ -216,6 +216,10 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
   const [game, setGame] = useState<Game>(() => (saved ? { id: saved.id, round: saved.progress.round, options: saved.options } : draw()))
   const [index, setIndex] = useState(() => saved?.progress.index ?? 0)
   const [hints, setHints] = useState(() => saved?.hints ?? 0)
+  // Whether Hint has shown the answer on the board's clue: the first Hint on an answer with one (Jay,
+  // 2026-12-16), hidden again as the next answer comes up. Always shown in a Pass & Play turn, which has no
+  // Hint.
+  const [clueShown, setClueShown] = useState(() => saved?.progress.clueShown ?? false)
   // The same count, current the moment a hint is taken: a hint that places the last letter solves the
   // puzzle in the same press, before the state above has caught up, and the stats must count it.
   const hintsRef = useRef(hints)
@@ -239,6 +243,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     if (!advancing) return
     const timeout = setTimeout(() => {
       setIndex((current) => current + 1)
+      setClueShown(false)
       setAdvancing(false)
     }, NEXT_WORD_DELAY_MS)
     return () => clearTimeout(timeout)
@@ -249,6 +254,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     setWord(null)
     setIndex(0)
     setOpeningIndex(0)
+    setClueShown(false)
     setHints(0)
     hintsRef.current = 0
     setAdvancing(false)
@@ -293,9 +299,17 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     hintsRef.current += 1
     setHints((count) => count + 1)
   }, [])
-  // The top pill's Hint, which the answer on the board carries out.
+  // Hint: the clue first, on an answer with one, then a letter, which the answer on the board carries out.
   const boardRef = useRef<PuzzleHintHandle>(null)
-  const revealLetter = useCallback(() => boardRef.current?.reveal(), [])
+  const clueHidden = !turn && Boolean(round?.puzzles[index]?.hint) && !clueShown
+  const takeHint = useCallback(() => {
+    if (!clueHidden) {
+      boardRef.current?.reveal()
+      return
+    }
+    setClueShown(true)
+    handleHint()
+  }, [clueHidden, handleHint])
   const handleProgress = useCallback((progress: WordProgress) => setWord({ index, ...progress }), [index])
 
   // Kept as it's played, until it's solved. An answer just unscrambled is saved as the next one, untouched,
@@ -306,9 +320,9 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
     const next = advancing ? index + 1 : index
     const current = !advancing && word?.index === index ? word : null
     if (next >= total) return
-    const progress = { round, index: next, slots: current?.slots ?? emptyJumbleSlots(round.puzzles[next]), locked: current?.locked ?? [] }
+    const progress = { round, index: next, slots: current?.slots ?? emptyJumbleSlots(round.puzzles[next]), locked: current?.locked ?? [], clueShown: !advancing && clueShown }
     slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, progress })
-  }, [slot, game, round, index, advancing, word, total, hints, elapsedMs, stopwatch])
+  }, [slot, game, round, index, advancing, word, total, hints, clueShown, elapsedMs, stopwatch])
   const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
 
   // Every answer's theme, so the header holds the tallest one's room for the whole round and the board
@@ -323,7 +337,7 @@ export const JumbleScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX.Ele
 
   const puzzle = round.puzzles[index]
   return (
-    <PuzzleBoardFrame boardId={game.id} difficultyTier={puzzle.difficultyTier} packLabel={round.packLabel} hint={puzzle.hint} reserveFor={themes} onHint={turn ? undefined : revealLetter} hintDisabled={advancing || elapsedMs !== null} hintAccessibilityHint='Puts one right letter in place'>
+    <PuzzleBoardFrame boardId={game.id} difficultyTier={puzzle.difficultyTier} packLabel={round.packLabel} hint={puzzle.hint} clueShown={!clueHidden} reserveFor={themes} onHint={turn ? undefined : takeHint} hintDisabled={advancing || elapsedMs !== null} hintAccessibilityHint={clueHidden ? 'Shows the clue' : 'Puts one right letter in place'}>
       <View style={[styles.body, { paddingBottom: insets.bottom + GUTTER }]}>
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
         <WipeIn key={game.id} delayMs={SCENE_START_DELAY_MS}>

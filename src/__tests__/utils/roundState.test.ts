@@ -6,7 +6,7 @@ import { createDefaultPnpSession, type PnpSession } from '@/utils/pnpSession'
 import { countMisses, countWrongGuesses, getPnpRemovalLoss, hasUnfinishedGuesses, isRoundDecided, isRoundPlayable, sanitizeRoundState, toGamePayload, toSavedPuzzle } from '@/utils/roundState'
 
 const puzzle = (overrides: Partial<SavedPuzzle> = {}): SavedPuzzle => ({ phrase: 'HI THERE', modeId: 'classic', sourceMode: 'random', ...overrides })
-const round = (guessedLetters: string[], overrides: Partial<SavedPuzzle> = {}, hinted: string[] = []): Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted'> => ({ puzzle: puzzle(overrides), guessedLetters, hinted })
+const round = (guessedLetters: string[], overrides: Partial<SavedPuzzle> = {}, hinted: string[] = [], clueAt: number | null = null): Pick<SavedRound, 'puzzle' | 'guessedLetters' | 'hinted' | 'clueAt'> => ({ puzzle: puzzle(overrides), guessedLetters, hinted, clueAt })
 
 // 'HI THERE' has the letters E, H, I, R and T. Six wrong letters ends a round in every art today.
 const ALL_LETTERS = ['H', 'I', 'T', 'E', 'R']
@@ -60,8 +60,12 @@ describe('countMisses', () => {
     expect(countMisses(round(['H', 'Z', 'E'], {}, ['H', 'E']))).toBe(3)
   })
 
+  it("counts the clue's Hint as one more", () => {
+    expect(countMisses(round(['H', 'Z'], { hint: 'A greeting' }, [], 1))).toBe(2)
+  })
+
   it('is zero with no puzzle on the board', () => {
-    expect(countMisses({ puzzle: null, guessedLetters: [], hinted: [] })).toBe(0)
+    expect(countMisses({ puzzle: null, guessedLetters: [], hinted: [], clueAt: null })).toBe(0)
   })
 })
 
@@ -71,7 +75,7 @@ describe('isRoundDecided', () => {
   })
 
   it('is false with no puzzle on the board', () => {
-    expect(isRoundDecided({ puzzle: null, guessedLetters: SIX_WRONG, hinted: [] })).toBe(false)
+    expect(isRoundDecided({ puzzle: null, guessedLetters: SIX_WRONG, hinted: [], clueAt: null })).toBe(false)
   })
 
   it('is true once every letter is found, the spaces needing no guess', () => {
@@ -115,8 +119,13 @@ describe('hasUnfinishedGuesses', () => {
     expect(hasUnfinishedGuesses(round(['Z']))).toBe(true)
   })
 
+  // The clue's Hint is a guess too, so a round with only the clue shown is one to finish or abandon.
+  it('is true for a round with only the clue shown', () => {
+    expect(hasUnfinishedGuesses(round([], { hint: 'A greeting' }, [], 0))).toBe(true)
+  })
+
   it('is false for an empty board or a fresh round, which cost nothing to leave', () => {
-    expect(hasUnfinishedGuesses({ puzzle: null, guessedLetters: [], hinted: [] })).toBe(false)
+    expect(hasUnfinishedGuesses({ puzzle: null, guessedLetters: [], hinted: [], clueAt: null })).toBe(false)
     expect(hasUnfinishedGuesses(round([]))).toBe(false)
   })
 
@@ -133,7 +142,7 @@ describe('isRoundPlayable', () => {
   })
 
   it('is false for an empty board', () => {
-    expect(isRoundPlayable({ puzzle: null, guessedLetters: [], hinted: [] })).toBe(false)
+    expect(isRoundPlayable({ puzzle: null, guessedLetters: [], hinted: [], clueAt: null })).toBe(false)
   })
 
   it('is false for a round already won or lost', () => {
@@ -145,8 +154,8 @@ describe('isRoundPlayable', () => {
 describe('sanitizeRoundState', () => {
   const OTHER = 'profile-a'
   // The guest's solo round mid-guess, and another player's empty one.
-  const guestSlot = (): SavedRound => ({ id: 4, puzzle: { phrase: 'HELLO WORLD', modeId: 'robot', sourceMode: 'random', hint: 'A greeting', packKey: 'phrases', packLabel: 'Phrases', puzzleId: 'phrases:abc', difficultyTier: 'easy', packScope: 'single' }, guessedLetters: ['H', 'Z', 'L'], hinted: ['L'] })
-  const otherSlot = (): SavedRound => ({ id: 1, puzzle: null, guessedLetters: [], hinted: [] })
+  const guestSlot = (): SavedRound => ({ id: 4, puzzle: { phrase: 'HELLO WORLD', modeId: 'robot', sourceMode: 'random', hint: 'A greeting', packKey: 'phrases', packLabel: 'Phrases', puzzleId: 'phrases:abc', difficultyTier: 'easy', packScope: 'single' }, guessedLetters: ['H', 'Z', 'L'], hinted: ['L'], clueAt: null })
+  const otherSlot = (): SavedRound => ({ id: 1, puzzle: null, guessedLetters: [], hinted: [], clueAt: null })
   // Three players a round in, Player 3 writing for Player 1, the second seat shown.
   const session = (): PnpSession => ({
     players: [
@@ -165,7 +174,7 @@ describe('sanitizeRoundState', () => {
   })
   const validState = (): RoundState => ({
     solo: { [GUEST_PLAYER_KEY]: guestSlot(), [OTHER]: otherSlot() },
-    pnp: { id: 9, puzzle: { phrase: 'CAT', modeId: 'classic', sourceMode: 'custom' }, guessedLetters: ['C'], hinted: [], phase: 'playing', session: session() },
+    pnp: { id: 9, puzzle: { phrase: 'CAT', modeId: 'classic', sourceMode: 'custom' }, guessedLetters: ['C'], hinted: [], clueAt: null, phase: 'playing', session: session() },
     activeMode: 'pnp',
     activeDoor: 'pnp',
     puzzleSessions: {},
@@ -182,6 +191,11 @@ describe('sanitizeRoundState', () => {
     expect(sanitizeRoundState(validState())).toEqual(validState())
   })
 
+  it("keeps a clue's Hint at its place among the letters", () => {
+    const shown = withSolo({ ...guestSlot(), clueAt: 3 })
+    expect(sanitizeRoundState(shown)).toEqual(shown)
+  })
+
   it.each(['authoring', 'handoff', 'playing', null])('keeps the Pass & Play phase %s', (phase) => {
     const state = { ...validState(), pnp: { ...validState().pnp, phase } }
 
@@ -189,7 +203,7 @@ describe('sanitizeRoundState', () => {
   })
 
   it('keeps an empty round with its id', () => {
-    const state = { ...validState(), solo: { [GUEST_PLAYER_KEY]: { id: 3, puzzle: null, guessedLetters: [], hinted: [] } } }
+    const state = { ...validState(), solo: { [GUEST_PLAYER_KEY]: { id: 3, puzzle: null, guessedLetters: [], hinted: [], clueAt: null } } }
 
     expect(sanitizeRoundState(state)).toEqual(state)
   })
@@ -258,8 +272,8 @@ describe('sanitizeRoundState', () => {
     ['no id', { id: undefined }],
     ['no Hint letters, as a round saved before Hint cost a miss', { hinted: undefined }],
     ['Hint letters that are not a list', { hinted: 'L' }],
-    ['a Hint letter never guessed', { hinted: ['O'] }],
-    ['a Hint letter not in the word', { hinted: ['Z'] }]
+    ['a Hint letter never guessed', { hinted: ['O'], clueAt: null }],
+    ['a Hint letter not in the word', { hinted: ['Z'], clueAt: null }]
   ])('drops only the slot with %s', (_label, overrides) => {
     expect(sanitizeRoundState(withSolo({ ...guestSlot(), ...overrides }))).toEqual(withoutGuest())
   })
@@ -354,8 +368,8 @@ describe('sanitizeRoundState', () => {
 
   describe('the Pass & Play draft', () => {
     // A prompt still open on the board, with whatever was typed into it.
-    const authoring = (draft: unknown): unknown => ({ ...validState(), pnp: { id: 9, puzzle: null, guessedLetters: [], hinted: [], phase: 'authoring', draft, session: session() } })
-    const authoringRound = { id: 9, puzzle: null, guessedLetters: [], hinted: [], phase: 'authoring', session: session() }
+    const authoring = (draft: unknown): unknown => ({ ...validState(), pnp: { id: 9, puzzle: null, guessedLetters: [], hinted: [], clueAt: null, phase: 'authoring', draft, session: session() } })
+    const authoringRound = { id: 9, puzzle: null, guessedLetters: [], hinted: [], clueAt: null, phase: 'authoring', session: session() }
 
     it.each([
       ['a word and a hint', { answer: 'CAT', hint: 'A pet' }],
@@ -396,7 +410,7 @@ describe('sanitizeRoundState', () => {
     })
 
     it('goes with a broken Pass & Play slot, which falls back to the empty round', () => {
-      const state = { ...validState(), pnp: { id: 9, puzzle: null, guessedLetters: ['c'], hinted: [], phase: 'authoring', draft: { answer: 'CAT', hint: '' }, session: session() } }
+      const state = { ...validState(), pnp: { id: 9, puzzle: null, guessedLetters: ['c'], hinted: [], clueAt: null, phase: 'authoring', draft: { answer: 'CAT', hint: '' }, session: session() } }
 
       expect(sanitizeRoundState(state)).toStrictEqual({ ...validState(), pnp: { ...initialRoundState.pnp, session: session() } })
     })
@@ -410,6 +424,7 @@ describe('getPnpRemovalLoss', () => {
     puzzle: { phrase: 'CAT', modeId: 'classic', sourceMode: 'custom' },
     guessedLetters: ['C'],
     hinted: [],
+    clueAt: null,
     phase: 'playing',
     session: {
       players: [

@@ -30,7 +30,7 @@ const soloRecord = () => store.getState().achievements.stats.solo
 const waitingPuzzle: SavedPuzzle = { phrase: 'DOG', modeId: classicMode.id, sourceMode: 'random', packKey: 'pack-1', packLabel: 'Test Pack', puzzleId: 'puzzle-1', difficultyTier: 'easy', packScope: 'selection' }
 const seedSoloRound = (guessedLetters: string[], playerKey = GUEST_PLAYER_KEY) => {
   store.dispatch(roundActions.startSolo({ playerKey, puzzle: waitingPuzzle }))
-  store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [] }))
+  store.dispatch(roundActions.saveSoloProgress({ playerKey, guessedLetters, hinted: [], clueAt: null }))
 }
 
 const renderLink = (params: Record<string, string | string[]>) => {
@@ -57,7 +57,7 @@ describe('PlayScreen', () => {
     it("puts the shared puzzle on the solo board, with the link's art and hint, and opens the game", async () => {
       await renderLink(VALID_LINK)
 
-      expect(soloRound()).toMatchObject({ puzzle: { phrase: 'HELLO WORLD', modeId: robotMode.id, sourceMode: 'custom', hint: 'A friendly greeting' }, guessedLetters: [], hinted: [] })
+      expect(soloRound()).toMatchObject({ puzzle: { phrase: 'HELLO WORLD', modeId: robotMode.id, sourceMode: 'custom', hint: 'A friendly greeting' }, guessedLetters: [], hinted: [], clueAt: null })
       // A link's word belongs to no pack, so a win never counts toward one.
       expect(soloRound().puzzle).not.toHaveProperty('packKey')
       expect(soloRound().puzzle).not.toHaveProperty('puzzleId')

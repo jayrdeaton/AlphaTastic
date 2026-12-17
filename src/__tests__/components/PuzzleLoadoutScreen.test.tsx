@@ -1,5 +1,5 @@
 import { profilesActions } from '@tastic/profile'
-import { fireEvent, render } from '@testing-library/react-native'
+import { fireEvent, render, within } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { StyleSheet, View } from 'react-native'
 
@@ -50,7 +50,7 @@ describe('the setup pages', () => {
       expect(screen.queryByText('1 Player')).toBeNull()
       expect(playersButton(screen)).toBeTruthy()
 
-      await fireEvent.press(screen.getByLabelText('READY?'))
+      await fireEvent.press(screen.getByLabelText('NEW PUZZLE'))
       expect(router.push).toHaveBeenCalledWith(puzzleGameHref(game))
     })
 
@@ -190,7 +190,7 @@ describe('the setup pages', () => {
       store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: [] }))
       const screen = await renderPuzzleGame()
 
-      await fireEvent.press(screen.getByLabelText('READY?'))
+      await fireEvent.press(screen.getByLabelText('NEW PUZZLE'))
       expect(router.push).not.toHaveBeenCalled()
     })
 
@@ -211,23 +211,36 @@ describe('the setup pages', () => {
 
       beforeEach(() => store.dispatch(puzzleStatsActions.reset()))
 
-      it('offers no New Puzzle with nothing started', async () => {
+      // Jay, 2026-12-16: "When nothings started I think it should just be NEW PUZZLE, on it's own, not READY?"
+      it('says NEW PUZZLE, on its own, with nothing started', async () => {
         const fresh = await renderPuzzleGame()
-        expect(fresh.queryByText('New Puzzle')).toBeNull()
+        expect(fresh.getByLabelText('NEW PUZZLE')).toBeTruthy()
+        expect(fresh.queryByLabelText('READY?')).toBeNull()
+        expect(fresh.queryByLabelText('CONTINUE')).toBeNull()
+        expect(fresh.queryByTestId('second-action-holder')).toBeNull()
         await fresh.unmount()
 
-        // An untouched one is just what Ready picks back up.
+        // An untouched one is just what Ready picks back up: new to the player.
         leave(0)
         const untouched = await renderPuzzleGame()
-        expect(untouched.queryByText('New Puzzle')).toBeNull()
+        expect(untouched.getByLabelText('NEW PUZZLE')).toBeTruthy()
+        expect(untouched.queryByTestId('second-action-holder')).toBeNull()
       })
 
-      it('continues a started puzzle from Ready, even with no pack selected', async () => {
+      // Jay, 2026-12-16, of READY? over a New Puzzle link: "they should be in line, and it should be continue or new".
+      it('continues a started puzzle from CONTINUE, NEW beside it, even with no pack selected', async () => {
         leave(1)
         store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: [] }))
         const screen = await renderPuzzleGame()
 
-        await fireEvent.press(screen.getByLabelText('READY?'))
+        const row = within(screen.getByTestId('ready-row'))
+        expect(row.getByLabelText('CONTINUE')).toBeTruthy()
+        expect(row.getByLabelText('NEW')).toBeTruthy()
+        expect(screen.queryByLabelText('READY?')).toBeNull()
+        // NEW has nothing to draw from.
+        expect(screen.getByTestId('second-action-holder').props).toMatchObject({ pointerEvents: 'none', accessibilityState: { disabled: true } })
+
+        await fireEvent.press(screen.getByLabelText('CONTINUE'))
         expect(router.push).toHaveBeenCalledWith(puzzleGameHref(WORD_SEARCH_GAME_ID))
         expect(waiting()?.id).toBe('left')
       })
@@ -236,18 +249,19 @@ describe('the setup pages', () => {
         leave(2)
         const screen = await renderPuzzleGame()
 
-        await fireEvent.press(screen.getByText('New Puzzle'))
+        await fireEvent.press(screen.getByLabelText('NEW'))
         expect(screen.getByText('Abandon This Puzzle?')).toBeTruthy()
         await fireEvent.press(screen.getByText('Cancel'))
         expect(waiting()?.id).toBe('left')
         expect(router.push).not.toHaveBeenCalled()
 
-        await fireEvent.press(screen.getByText('New Puzzle'))
+        await fireEvent.press(screen.getByLabelText('NEW'))
         await fireEvent.press(screen.getByText('Abandon'))
         expect(waiting()).toBeUndefined()
         expect(store.getState().puzzleStats.device[WORD_SEARCH_GAME_ID]).toMatchObject({ abandoned: 1, solved: 0 })
         expect(router.push).toHaveBeenCalledWith(puzzleGameHref(WORD_SEARCH_GAME_ID))
-        expect(screen.queryByText('New Puzzle')).toBeNull()
+        expect(screen.queryByLabelText('NEW')).toBeNull()
+        expect(screen.getByLabelText('NEW PUZZLE')).toBeTruthy()
       })
 
       it("charges the loss to whoever's puzzle it is", async () => {
@@ -258,7 +272,7 @@ describe('the setup pages', () => {
         store.dispatch(activePlayerActions.setActivePlayer('profile-a'))
         const screen = await renderPuzzleGame()
 
-        await fireEvent.press(screen.getByText('New Puzzle'))
+        await fireEvent.press(screen.getByLabelText('NEW'))
         await fireEvent.press(screen.getByText('Abandon'))
         expect(store.getState().puzzleStats.profiles['profile-a']?.[WORD_SEARCH_GAME_ID]?.abandoned).toBe(1)
         expect(store.getState().puzzleStats.device[WORD_SEARCH_GAME_ID]?.abandoned).toBe(1)
@@ -269,7 +283,9 @@ describe('the setup pages', () => {
         const screen = await renderPuzzleGame()
         await pickPeople(screen, 2)
 
-        expect(screen.queryByText('New Puzzle')).toBeNull()
+        // READY?, alone: there it starts the next player's turn.
+        expect(screen.queryByLabelText('NEW')).toBeNull()
+        expect(screen.queryByLabelText('CONTINUE')).toBeNull()
         await fireEvent.press(screen.getByLabelText('READY?'))
         expect(waiting()?.id).toBe('left')
       })

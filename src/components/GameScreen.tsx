@@ -61,7 +61,7 @@ const readPnpRound = (state: RootState): SavedRound => state.round.pnp
 // guest). Read from the store as an effect runs, so a switch made elsewhere a moment before counts.
 const isActivePlayer = (state: RootState, player: PlayerRef): boolean => playerKeyFor(state.activePlayer.profileId, state.activePlayer.seatId) === playerKeyFor(player.profileId, player.seatId)
 
-type BoardProps = Omit<ComponentProps<typeof Game>, 'initialGuessedLetters' | 'initialHinted' | 'phrase' | 'mode' | 'hint' | 'packLabel' | 'difficultyTier'> & { readSaved: (state: RootState) => SavedRound; session: GameStartPayload }
+type BoardProps = Omit<ComponentProps<typeof Game>, 'initialGuessedLetters' | 'initialHinted' | 'initialClueAt' | 'phrase' | 'mode' | 'hint' | 'packLabel' | 'difficultyTier'> & { readSaved: (state: RootState) => SavedRound; session: GameStartPayload }
 
 // Game with the saved board it starts from, read from the store once per round: the caller keys this
 // on the round (the solo one on its player too), so a new round remounts it and reads afresh, while
@@ -69,7 +69,7 @@ type BoardProps = Omit<ComponentProps<typeof Game>, 'initialGuessedLetters' | 'i
 const SavedBoard = ({ readSaved, session, ...gameProps }: BoardProps): JSX.Element => {
   const store = useStore<RootState>()
   const [initial] = useState(() => readSaved(store.getState()))
-  return <Game {...gameProps} initialGuessedLetters={initial.guessedLetters} initialHinted={initial.hinted} phrase={session.phrase} mode={session.mode} hint={session.hint} packLabel={session.packLabel} difficultyTier={session.difficultyTier} />
+  return <Game {...gameProps} initialGuessedLetters={initial.guessedLetters} initialHinted={initial.hinted} initialClueAt={initial.clueAt} phrase={session.phrase} mode={session.mode} hint={session.hint} packLabel={session.packLabel} difficultyTier={session.difficultyTier} />
 }
 
 type RoundProps = {

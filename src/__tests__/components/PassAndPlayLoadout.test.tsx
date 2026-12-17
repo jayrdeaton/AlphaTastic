@@ -42,7 +42,7 @@ const putWordInPlay = () => {
 }
 const winRound = () => {
   putWordInPlay()
-  store.dispatch(roundActions.savePnpProgress({ guessedLetters: ['C', 'A', 'T'], hinted: [] }))
+  store.dispatch(roundActions.savePnpProgress({ guessedLetters: ['C', 'A', 'T'], hinted: [], clueAt: null }))
   store.dispatch(roundActions.recordPnpResult({ roundId: store.getState().round.pnp.id, result: 'win' }))
   store.dispatch(roundActions.startPnpAuthoring())
 }
@@ -794,7 +794,7 @@ describe('the Pass & Play page', () => {
       store.dispatch(roundActions.addPnpPlayer())
       winRound()
       putWordInPlay()
-      store.dispatch(roundActions.savePnpProgress({ guessedLetters: ['C'], hinted: [] }))
+      store.dispatch(roundActions.savePnpProgress({ guessedLetters: ['C'], hinted: [], clueAt: null }))
       const written = store.getState().round.pnp
       const screen = await renderLoadout()
 
@@ -854,7 +854,7 @@ describe('the Pass & Play page', () => {
       store.dispatch(roundActions.addPnpPlayer())
       store.dispatch(roundActions.startPackTurn())
       store.dispatch(roundActions.startSolo({ playerKey: ALICE.id, puzzle: CAT }))
-      store.dispatch(roundActions.saveSoloProgress({ playerKey: ALICE.id, guessedLetters: ['C', 'A', 'T'], hinted: [] }))
+      store.dispatch(roundActions.saveSoloProgress({ playerKey: ALICE.id, guessedLetters: ['C', 'A', 'T'], hinted: [], clueAt: null }))
       store.dispatch(roundActions.recordPackTurn({ playerKey: ALICE.id, roundId: 1, result: 'win' }))
       const screen = await renderLoadout()
 

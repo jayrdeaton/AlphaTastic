@@ -37,6 +37,10 @@ export type PuzzleInfoRowProps = {
   difficultyTier?: PuzzleDifficultyTier
   packLabel?: string
   hint?: string
+  // Whether the clue (`hint`) is shown yet. It's the first Hint (Jay, 2026-12-16: "I'm starting to wonder
+  // if this should indeed be the first hint... It does narrow it down quite a lot"), so a board passes
+  // false until Hint shows it. The room for it is held either way, so showing it moves nothing below.
+  clueShown?: boolean
   // Every board this row will show before it's remounted (a Jumble round's answers), so it holds the
   // room the tallest theme needs and the board never moves from one to the next; this board alone when
   // left out.
@@ -53,11 +57,11 @@ const TITLE_MIN_SIZE = 16
 
 type ThemeProps = { packLabel?: string; difficultyTier?: PuzzleDifficultyTier; hint?: string; width: number; color?: string; captionColor?: string; dotColor?: string }
 
-// The puzzle's theme, on the left beside the back arrow, always shown and never a hint (Jay, 2026-12-16):
-// the pack's name as the board's title, in the title lettering like the setup page's ("Should these not
+// The puzzle's theme, on the left beside the back arrow (Jay, 2026-12-16): the pack's name as the board's
+// title, in the title lettering like the setup page's ("Should these not
 // use the same font?"), then a caption in the system font, since it needs to read easily: the
 // difficulty, led by a dot in its color so it reads at a glance ("a colored dot / badge before the
-// difficulty"), then any clue.
+// difficulty"), then any clue once it's shown (the first Hint, see PuzzleInfoRowProps' clueShown).
 const Theme = ({ packLabel, difficultyTier, hint, width, color, captionColor, dotColor }: ThemeProps): JSX.Element => {
   const title = packLabel ? formatCatalogLabel(packLabel) : undefined
   const titleSize = title ? fitTitleSize(title, width, TITLE_SIZE, TITLE_MIN_SIZE) : TITLE_SIZE
@@ -83,7 +87,7 @@ const Theme = ({ packLabel, difficultyTier, hint, width, color, captionColor, do
   )
 }
 
-export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, started = true }: PuzzleInfoRowProps): JSX.Element | null => {
+export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, clueShown = true, reserveFor, started = true }: PuzzleInfoRowProps): JSX.Element | null => {
   const theme = useTheme()
   // easy/medium/hard map onto @rific/auto-paper's success/warning/danger roles (useDifficultyColors):
   // the vibrant one for the dot, as the setup page's Difficulty pill has it.
@@ -111,7 +115,7 @@ export const PuzzleInfoRow = ({ difficultyTier, packLabel, hint, reserveFor, sta
         </View>
         <View style={styles.shown}>
           <WipeIn testID='puzzle-header-wipe' start={started} delayMs={INFO_ROW_SWEEP_DELAY_MS}>
-            <Theme packLabel={packLabel} difficultyTier={difficultyTier} hint={hint} width={width} color={theme.colors.onSurface} captionColor={theme.colors.onSurfaceVariant} dotColor={difficultyTier ? difficultyVibrantColors[difficultyTier] : undefined} />
+            <Theme packLabel={packLabel} difficultyTier={difficultyTier} hint={clueShown ? hint : undefined} width={width} color={theme.colors.onSurface} captionColor={theme.colors.onSurfaceVariant} dotColor={difficultyTier ? difficultyVibrantColors[difficultyTier] : undefined} />
           </WipeIn>
         </View>
       </View>

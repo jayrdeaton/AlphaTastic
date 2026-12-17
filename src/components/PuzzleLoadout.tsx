@@ -1,4 +1,3 @@
-import { Button } from '@rific/feedback-press'
 import { ConfirmDialog } from '@tastic/hud/chrome'
 import type { GameLoadout, LoadoutOptionsProps } from '@tastic/shell'
 import { router, useIsFocused } from 'expo-router'
@@ -29,7 +28,7 @@ import { type CryptogramOptions, type JumbleOptions, PUZZLE_GAME_SETUP, turnDura
 import { formatPoints, getPuzzleSession, hasPuzzleTurns, pickPuzzleTurn, seatHasPuzzleTurns } from '@/utils/puzzleSession'
 import { describeWordSearch } from '@/utils/wordSearch'
 
-import { PacksCard, seatRemovalMessage, useSelectedPacks } from './HangmanLoadout'
+import { NEW_HINT, PacksCard, readyHint, readyLabel, seatRemovalMessage, useSelectedPacks } from './HangmanLoadout'
 import { LoadoutPage, useLoadoutBack } from './LoadoutContext'
 import { PacksScreen, type PacksScreenHandle } from './PacksScreen'
 import { PuzzleSettingPicker } from './PillPicker'
@@ -119,6 +118,8 @@ export const usePuzzleLoadout = (game: PuzzleGameId): GameLoadout => {
     AccessibilityInfo.announceForAccessibility(`It's ${getSeatIdentity(state.round.pnp.session.players, turnSeatId, state.profiles).name}'s turn. Choose at least one pack to play.`)
   }, [store, table, turnSeatId, manifest, play, dispatch, activateFocusedSeat])
 
+  // NEW, beside CONTINUE once a puzzle is started: asks first (abandoning).
+  const secondAction = useMemo(() => (started ? { label: 'NEW', onPress: () => setAbandoning(true), accessibilityHint: NEW_HINT, disabled: !hasPacks } : undefined), [started, hasPacks])
   // The loss goes to whoever's puzzle it was, then the board draws a new one.
   const abandon = useCallback(() => {
     setAbandoning(false)
@@ -194,11 +195,9 @@ export const usePuzzleLoadout = (game: PuzzleGameId): GameLoadout => {
     table: tableLoadout,
     onReady,
     readyDisabled,
-    footer: started ? (
-      <Button testID='puzzle-new' mode='text' icon='flag-outline' onPress={() => setAbandoning(true)} disabled={selectedPacks.length === 0} accessibilityHint='Abandons your puzzle, counted as a loss'>
-        New Puzzle
-      </Button>
-    ) : null,
+    readyLabel: readyLabel(table, started),
+    readyHint: readyHint(table, started),
+    secondAction,
     overlays: (
       <>
         <PacksScreen ref={packsRef} visible={packsVisible} onDismiss={closePacks} selectedKeys={selectedPackKeys} onChangeSelectedKeys={setSelectedPackKeys} packsVersion={packsVersion} onPacksChanged={refreshCustomPacks} mode={mode} difficulty={difficulty} />

@@ -146,16 +146,17 @@ export const PUZZLE_TOP_HEIGHT = 57
 // `onHint` is Hint's press (left out in a Pass & Play turn, where there's no Hint), `hintDisabled` while
 // there's nothing left to reveal, and `hintAccessibilityHint` what a press does in that game.
 // boardId is the puzzle on the board: a new one wipes the header in again with the rest of the board.
-type PuzzleBoardFrameProps = Partial<Pick<PuzzleInfoRowProps, 'difficultyTier' | 'packLabel' | 'hint' | 'reserveFor'>> & { boardId?: string; onHint?: () => void; hintDisabled?: boolean; hintAccessibilityHint?: string; children: ReactNode }
+type PuzzleBoardFrameProps = Partial<Pick<PuzzleInfoRowProps, 'difficultyTier' | 'packLabel' | 'hint' | 'clueShown' | 'reserveFor'>> & { boardId?: string; onHint?: () => void; hintDisabled?: boolean; hintAccessibilityHint?: string; children: ReactNode }
 
 // A puzzle game's board, framed as Hangman's is (Jay, 2026-11-19): the back arrow and the Settings cog in
 // the corners, Hint's lightbulb beside the cog (BoardHint), and Hangman's header: the puzzle's theme (its
 // pack and any clue, the difficulty as a caption under them), in place of a title and a New puzzle
-// button. Hint reveals a letter on the board, counted (Jay, 2026-12-16), and is left out in a Pass & Play
-// turn (no onHint). Back goes to the setup screen, the puzzle saved as it stands (Ready picks it back up,
+// button. Hint, counted, shows the clue first on a puzzle with one (`clueShown` false until it does), then
+// reveals a letter on the board (Jay, 2026-12-16), and is left out in a Pass & Play turn (no onHint),
+// where the clue shows from the start. Back goes to the setup screen, the puzzle saved as it stands (Ready picks it back up,
 // New Puzzle there abandons it). The board sits in the game's column; the corners are the screen's, as on
 // Hangman's board. Each board opens with Hangman's bottom-to-top sweep (sceneReveal.ts), the header last.
-export const PuzzleBoardFrame = ({ boardId, difficultyTier, packLabel, hint, reserveFor, onHint, hintDisabled, hintAccessibilityHint, children }: PuzzleBoardFrameProps): JSX.Element => {
+export const PuzzleBoardFrame = ({ boardId, difficultyTier, packLabel, hint, clueShown, reserveFor, onHint, hintDisabled, hintAccessibilityHint, children }: PuzzleBoardFrameProps): JSX.Element => {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -168,7 +169,7 @@ export const PuzzleBoardFrame = ({ boardId, difficultyTier, packLabel, hint, res
       <View style={styles.screen}>
         <View style={[styles.screen, gameShell, { paddingTop: insets.top }]}>
           <View style={styles.top}>
-            <PuzzleInfoRow key={boardId} difficultyTier={difficultyTier} packLabel={packLabel} hint={hint} reserveFor={reserveFor} />
+            <PuzzleInfoRow key={boardId} difficultyTier={difficultyTier} packLabel={packLabel} hint={hint} clueShown={clueShown} reserveFor={reserveFor} />
           </View>
           {children}
         </View>

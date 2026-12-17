@@ -95,16 +95,22 @@ describe('CryptogramScreen', () => {
     expect(jest.mocked(drawCryptogram).mock.calls[0][1]).toEqual({ length: 'medium', headStart: '5', timer: '180' })
   })
 
-  // Hangman's header (Jay, 2026-12-16): Hint, a lightbulb by the cog, solves a code letter; the
-  // theme, the pack and clue, is at the top with the difficulty under it, never counted (Jay, 2026-12-16).
-  it('shows the coded answer and the given letter, with the pack and clue at the top', async () => {
+  // Hangman's header (Jay, 2026-12-16): the pack at the top with the difficulty under it, and Hint, a
+  // lightbulb by the cog, whose first press shows the clue there, and whose next solve a code letter.
+  it('shows the coded answer and the given letter, with the pack at the top and the clue for the first Hint', async () => {
     const screen = await renderScreen()
 
     expect(screen.getByLabelText('Code letter K, written as R')).toBeTruthy()
     expect(screen.getByLabelText('Code letter L, empty')).toBeTruthy()
     expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack')
+    expect(screen.getByLabelText('Difficulty: Medium')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Hint' }).props.accessibilityHint).toBe('Shows the clue')
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     expect(screen.getByLabelText('Difficulty: Medium. An animal')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Hint' })).toBeTruthy()
+    expect(screen.getByLabelText('Code letter L, empty')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Hint' }).props.accessibilityHint).toBe('Solves the selected code letter')
+    expect(store.getState().round.puzzleBoards.cryptogram?.[GUEST_PLAYER_KEY]?.progress).toMatchObject({ clueShown: true })
   })
 
   // Hangman's opening sweep, bottom to top (Jay, 2026-12-16): the keys column by column as Hangman's
@@ -163,6 +169,8 @@ describe('CryptogramScreen', () => {
     const screen = await renderScreen()
     jest.useFakeTimers()
 
+    // The clue, then two letters.
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     expect(screen.getByLabelText('Code letter L, written as E')).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
@@ -171,7 +179,7 @@ describe('CryptogramScreen', () => {
     expect(screen.getByTestId('fireworks')).toBeTruthy()
 
     await act(async () => jest.advanceTimersByTime(2000))
-    expect(screen.getByText(/Red Fox, cracked with 2 hints in/)).toBeTruthy()
+    expect(screen.getByText(/Red Fox, cracked with 3 hints in/)).toBeTruthy()
 
     await fireEvent.press(screen.getByText('Next Puzzle'))
     expect(screen.queryByText('Puzzle Solved!')).toBeNull()
@@ -197,17 +205,19 @@ describe('CryptogramScreen', () => {
   it('counts the hint that cracks the code', async () => {
     const screen = await renderScreen()
 
-    for (let press = 0; press < 5; press += 1) await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
+    // The clue, then the code's five open letters.
+    for (let press = 0; press < 6; press += 1) await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
 
-    expect(store.getState().puzzleStats.device.cryptogram).toMatchObject({ solved: 1, hints: 5 })
+    expect(store.getState().puzzleStats.device.cryptogram).toMatchObject({ solved: 1, hints: 6 })
   })
 
   // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per code word cracked.
   describe('a Pass & Play turn', () => {
-    it('ends early once the whole code is cracked, scoring every word, with no Hint', async () => {
+    it('ends early once the whole code is cracked, scoring every word, with no Hint and the clue shown from the start', async () => {
       const onEnd = jest.fn()
       const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
       expect(screen.queryByRole('button', { name: 'Hint' })).toBeNull()
+      expect(screen.getByLabelText('Difficulty: Medium. An animal')).toBeTruthy()
 
       await typeLetters(screen, 'EDFOX')
 

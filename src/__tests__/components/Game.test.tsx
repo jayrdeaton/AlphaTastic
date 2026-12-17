@@ -518,14 +518,70 @@ describe('Game', () => {
 
       expect(revealedLetters(screen)).toEqual(['_', '_', '_'])
     })
+
+    // The clue is the first Hint (Jay, 2026-12-16: "It does narrow it down quite a lot").
+    describe('on a word with a clue', () => {
+      it('shows the clue first, for one miss, then fills in letters', async () => {
+        const screen = await render(<Game phrase='CAT' onStop={jest.fn()} hint='A pet' packLabel='Animals' difficultyTier='easy' />)
+        expect(screen.getByLabelText('Hint').props.accessibilityHint).toBe('Shows the clue, for one miss')
+
+        await fireEvent.press(screen.getByLabelText('Hint'))
+
+        expect(screen.getByLabelText('Difficulty: Easy. A pet')).toBeTruthy()
+        expect(revealedLetters(screen)).toEqual(['_', '_', '_'])
+        expect(screen.getByLabelText('Misses: 1 of 6 (Clue)')).toBeTruthy()
+        expect(screen.getByLabelText('Hint').props.accessibilityHint).toBe('Reveals a letter, for one miss')
+
+        await fireEvent.press(screen.getByLabelText('Hint'))
+        expect(revealedLetters(screen)).toEqual(['C', '_', '_'])
+        expect(screen.getByLabelText('Misses: 2 of 6 (Clue, Hint)')).toBeTruthy()
+      })
+
+      it('puts its miss in the order it was taken, saved with the letters before it', async () => {
+        const onProgress = jest.fn()
+        const screen = await render(<Game phrase='CAT' onStop={jest.fn()} onProgress={onProgress} hint='A pet' />)
+
+        await guessLetter(screen.getByText, 'Q')
+        await fireEvent.press(screen.getByLabelText('Hint'))
+        await guessLetter(screen.getByText, 'Z')
+
+        expect(screen.getByLabelText('Misses: 3 of 6 (Q, Clue, Z)')).toBeTruthy()
+        expect(onProgress).toHaveBeenLastCalledWith({ guessedLetters: ['Q', 'Z'], hinted: [], clueAt: 1 })
+      })
+
+      it('counts as a Hint when the word is solved or lost', async () => {
+        const onSolved = jest.fn()
+        const screen = await render(<Game phrase='CAT' onStop={jest.fn()} onSolved={onSolved} hint='A pet' />)
+
+        await fireEvent.press(screen.getByLabelText('Hint'))
+        for (const letter of ['C', 'A', 'T']) await guessLetter(screen.getByText, letter)
+
+        expect(onSolved).toHaveBeenCalledWith({ wrongGuesses: 0, hints: 1, guessCount: 3 })
+
+        const onLost = jest.fn()
+        const lost = await render(<Game phrase='CAT' onStop={jest.fn()} onLost={onLost} mode={shortMode} hint='A pet' />)
+        await fireEvent.press(lost.getByLabelText('Hint'))
+        await guessLetter(lost.getByText, 'Q')
+        expect(onLost).toHaveBeenCalledWith({ wrongGuesses: 1, hints: 1, guessCount: 1 })
+      })
+
+      it('comes back shown, with its miss, on a round picked back up', async () => {
+        const screen = await render(<Game phrase='CAT' onStop={jest.fn()} hint='A pet' difficultyTier='easy' initialGuessedLetters={['Q']} initialClueAt={0} />)
+
+        expect(screen.getByLabelText('Difficulty: Easy. A pet')).toBeTruthy()
+        expect(screen.getByLabelText('Misses: 2 of 6 (Clue, Q)')).toBeTruthy()
+      })
+    })
   })
 
-  it('shows the pack, any clue and the difficulty from the start, as the theme', async () => {
-    const { getByTestId, getByLabelText, getByText } = await render(<Game phrase='CAT' onStop={jest.fn()} hint='Wikipedia category' packLabel='Theme Superheroes' difficultyTier='easy' />)
+  // The clue waits for the first Hint.
+  it('shows the pack and the difficulty from the start, as the theme, and not the clue', async () => {
+    const { getByTestId, getByLabelText, getByText, queryByText } = await render(<Game phrase='CAT' onStop={jest.fn()} hint='Wikipedia category' packLabel='Theme Superheroes' difficultyTier='easy' />)
 
     expect(getByTestId('puzzle-theme')).toHaveTextContent('Theme | Superheroes')
-    expect(getByLabelText('Difficulty: Easy. Wikipedia category')).toBeTruthy()
+    expect(getByLabelText('Difficulty: Easy')).toBeTruthy()
     expect(getByText('Easy')).toBeTruthy()
+    expect(queryByText(/Wikipedia category/)).toBeNull()
   })
 
   it('leaves a word that comfortably fits at its full size, and stretches the row so its own letters can never drive the measurement', async () => {

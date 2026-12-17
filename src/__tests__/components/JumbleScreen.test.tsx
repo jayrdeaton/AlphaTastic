@@ -29,11 +29,12 @@ jest.mock('@/utils/jumble', () => {
   return { ...actual, drawJumbleRound: jest.fn(), revealJumbleLetter: jest.fn((puzzle, slots) => actual.revealJumbleLetter(puzzle, slots, () => 0)) }
 })
 
-const puzzle = (answer: string): JumblePuzzle => {
+// Every answer has a clue unless `clue` is false, in which case Hint goes straight to its letters.
+const puzzle = (answer: string, clue = true): JumblePuzzle => {
   const letters = answer.replace(/ /g, '')
-  return { id: answer, answer, hint: `About ${answer}`, difficultyTier: 'easy', words: answer.split(' '), letters, tiles: [...letters].map((letter, id) => ({ id, letter })) }
+  return { id: answer, answer, ...(clue ? { hint: `About ${answer}` } : {}), difficultyTier: 'easy', words: answer.split(' '), letters, tiles: [...letters].map((letter, id) => ({ id, letter })) }
 }
-const ROUND: JumbleRound = { packKey: 'test', packLabel: 'Test Pack', puzzles: ['CAT', 'DOG', 'OWL', 'HEN', 'RED FOX'].map(puzzle) }
+const ROUND: JumbleRound = { packKey: 'test', packLabel: 'Test Pack', puzzles: ['CAT', 'DOG', 'OWL', 'HEN', 'RED FOX'].map((answer) => puzzle(answer)) }
 
 type Screen = Awaited<ReturnType<typeof renderScreen>>
 const renderScreen = (props: { turn?: PuzzleTurnProps } = {}) =>
@@ -80,13 +81,14 @@ describe('JumbleScreen', () => {
       jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: ROUND.puzzles.slice(0, 2) })
       jest.useFakeTimers()
       const first = await renderScreen()
-      // CAT, then the D of DOG and a revealed letter.
+      // CAT, then the D of DOG, its clue and a revealed letter.
       await pressTiles(first, [0, 1, 2])
       await nextWord()
       await pressTiles(first, [0])
       await fireEvent.press(first.getByRole('button', { name: 'Hint' }))
+      await fireEvent.press(first.getByRole('button', { name: 'Hint' }))
       await first.unmount()
-      expect(waiting()?.progress).toMatchObject({ index: 1, slots: [0, 1, null], locked: [1] })
+      expect(waiting()?.progress).toMatchObject({ index: 1, slots: [0, 1, null], locked: [1], clueShown: true })
 
       jest.mocked(drawJumbleRound).mockClear()
       const again = await renderScreen()
@@ -96,9 +98,9 @@ describe('JumbleScreen', () => {
       expect(again.getByLabelText('Answer letter 2, O')).toBeTruthy()
       expect(again.getByLabelText('Difficulty: Easy. About DOG')).toBeTruthy()
 
-      // One hint: the letter revealed. The clue at the top was there from the start.
+      // Two hints: the clue and the letter revealed.
       await pressTiles(again, [2])
-      expect(store.getState().puzzleStats.device.jumble).toMatchObject({ solved: 1, hints: 1 })
+      expect(store.getState().puzzleStats.device.jumble).toMatchObject({ solved: 1, hints: 2 })
       expect(waiting()).toBeUndefined()
     })
 
@@ -107,18 +109,18 @@ describe('JumbleScreen', () => {
       jest.useFakeTimers()
       const screen = await renderScreen()
       await pressTiles(screen, [0, 1, 2])
-      expect(waiting()).toMatchObject({ hints: 0, progress: { index: 1, slots: [null, null, null], locked: [] } })
+      expect(waiting()).toMatchObject({ hints: 0, progress: { index: 1, slots: [null, null, null], locked: [], clueShown: false } })
       await screen.unmount()
 
       const again = await renderScreen()
       expect(again.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
-      expect(again.getByLabelText('Difficulty: Easy. About DOG')).toBeTruthy()
+      expect(again.getByLabelText('Difficulty: Easy')).toBeTruthy()
     })
   })
 
-  // Hangman's header (Jay, 2026-12-16): the theme, the pack and clue with the answer's difficulty under
-  // them, never counted, and Hint's lightbulb by the cog, which reveals a letter.
-  it('draws from the active player’s packs and settings, with the pack and clue at the top', async () => {
+  // Hangman's header (Jay, 2026-12-16): the pack with the answer's difficulty under it, and Hint's
+  // lightbulb by the cog, whose first press shows the answer's clue there, counted.
+  it('draws from the active player’s packs and settings, with the pack at the top and the clue for the first Hint', async () => {
     store.dispatch(playerSettingsActions.setPuzzleOption({ playerKey: GUEST_PLAYER_KEY, game: 'jumble', key: 'length', value: 'long' }))
     store.dispatch(playerSettingsActions.setPackKeys({ playerKey: GUEST_PLAYER_KEY, packKeys: ['animals'] }))
     const screen = await renderScreen()
@@ -126,8 +128,13 @@ describe('JumbleScreen', () => {
     expect(drawJumbleRound).toHaveBeenCalledWith(['animals'], { answers: '5', length: 'long', timer: '60' })
     expect(screen.getByTestId('jumble-progress')).toHaveTextContent('Answer 1 of 5')
     expect(screen.getByTestId('puzzle-theme')).toHaveTextContent('Test Pack')
+    expect(screen.getByLabelText('Difficulty: Easy')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Hint' }).props.accessibilityHint).toBe('Shows the clue')
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     expect(screen.getByLabelText('Difficulty: Easy. About CAT')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Hint' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Hint' }).props.accessibilityHint).toBe('Puts one right letter in place')
+    expect(screen.getByTestId('jumble-slot-0')).toHaveProp('accessibilityLabel', 'Answer letter 1, empty')
   })
 
   // Hangman's opening sweep, bottom to top (Jay, 2026-12-16): Clear and the tiles left to right, the
@@ -170,10 +177,11 @@ describe('JumbleScreen', () => {
     for (const id of [0, 1, 2]) expect(screen.getByTestId(`jumble-tile-${id}`)).toBeTruthy()
   })
 
-  it('moves to the next answer after a solved one, with its own clue', async () => {
+  it('moves to the next answer after a solved one, its clue hidden until Hint shows it', async () => {
     const screen = await renderScreen()
     jest.useFakeTimers()
 
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await pressTiles(screen, [0, 1, 2])
     expect(mockHaptics.correctGuess).toHaveBeenCalledTimes(1)
     // The answer just solved keeps its clue until the next one comes up.
@@ -181,6 +189,8 @@ describe('JumbleScreen', () => {
     await nextWord()
 
     expect(screen.getByTestId('jumble-progress')).toHaveTextContent('Answer 2 of 5')
+    expect(screen.getByLabelText('Difficulty: Easy')).toBeTruthy()
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     expect(screen.getByLabelText('Difficulty: Easy. About DOG')).toBeTruthy()
   })
 
@@ -196,6 +206,8 @@ describe('JumbleScreen', () => {
   it('fixes a hinted letter so it stays through Clear', async () => {
     const screen = await renderScreen()
 
+    // The clue, then the letter.
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await pressTiles(screen, [2])
     await fireEvent.press(screen.getByText('Clear'))
@@ -212,13 +224,15 @@ describe('JumbleScreen', () => {
       await nextWord()
     }
 
+    // The clue, then a letter.
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await pressTiles(screen, [1, 2, 3, 4, 5])
     expect(mockHaptics.win).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('fireworks')).toBeTruthy()
 
     await act(async () => jest.advanceTimersByTime(2000))
-    expect(screen.getByText(/You unscrambled all 5 with 1 hint in/)).toBeTruthy()
+    expect(screen.getByText(/You unscrambled all 5 with 2 hints in/)).toBeTruthy()
 
     await fireEvent.press(screen.getByText('Next Puzzle'))
     expect(screen.queryByText('Puzzle Solved!')).toBeNull()
@@ -238,16 +252,19 @@ describe('JumbleScreen', () => {
     jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX')] })
     const screen = await renderScreen()
 
+    // The clue and a letter.
+    await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
     await pressTiles(screen, [1, 2, 3, 4, 5])
 
-    expect(store.getState().puzzleStats.device.jumble).toMatchObject({ solved: 1, hints: 1 })
+    expect(store.getState().puzzleStats.device.jumble).toMatchObject({ solved: 1, hints: 2 })
   })
 
   // A hint that places the last letter solves the round in the same press (caught in the web preview:
   // 57 on the solved card, 56 in Stats).
   it('counts the hint that finishes the round', async () => {
-    jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX')] })
+    // No clue, so every Hint is a letter.
+    jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX', false)] })
     const screen = await renderScreen()
 
     for (let press = 0; press < 6; press += 1) await fireEvent.press(screen.getByRole('button', { name: 'Hint' }))
@@ -257,11 +274,12 @@ describe('JumbleScreen', () => {
 
   // Pass & Play (Jay, 2026-11-29): a race against the turn player's timer, a point per answer.
   describe('a Pass & Play turn', () => {
-    it('ends early once every answer is unscrambled, scoring them all, with no Hint', async () => {
+    it('ends early once every answer is unscrambled, scoring them all, with no Hint and the clue shown from the start', async () => {
       const onEnd = jest.fn()
       jest.mocked(drawJumbleRound).mockReturnValue({ ...ROUND, puzzles: [puzzle('RED FOX')] })
       const screen = await renderScreen({ turn: { onEnd, onUnavailable: jest.fn() } })
       expect(screen.queryByRole('button', { name: 'Hint' })).toBeNull()
+      expect(screen.getByLabelText('Difficulty: Easy. About RED FOX')).toBeTruthy()
 
       await pressTiles(screen, [0, 1, 2, 3, 4, 5])
 

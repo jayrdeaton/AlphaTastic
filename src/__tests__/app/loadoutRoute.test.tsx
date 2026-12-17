@@ -32,7 +32,8 @@ describe('the setup route', () => {
     expect(playersButton(screen)).toBeTruthy()
     expect(screen.queryByLabelText('Add player')).toBeNull()
     expect(screen.getByTestId('loadout-options')).toBeTruthy()
-    expect(screen.getByLabelText('READY?')).toBeTruthy()
+    // One player, nothing started: Ready says what it starts.
+    expect(screen.getByLabelText('NEW PUZZLE')).toBeTruthy()
   })
 
   it.each([HANGMAN_GAME_ID, ...PUZZLE_GAME_IDS])("replays %s's own How to Play cards from Settings", async (game) => {
@@ -48,6 +49,6 @@ describe('the setup route', () => {
     const screen = await renderRoute('chess')
 
     expect(screen.getByTestId('redirect')).toHaveTextContent('/')
-    expect(screen.queryByLabelText('READY?')).toBeNull()
+    expect(screen.queryByLabelText('NEW PUZZLE')).toBeNull()
   })
 })

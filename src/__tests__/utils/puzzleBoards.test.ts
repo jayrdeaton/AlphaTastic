@@ -24,16 +24,21 @@ const code = drawCryptogram([PACK], CODE, seeded(3)) as CryptogramBoard
 
 const saved = <P>(options: object, progress: P) => ({ id: 'a1', options: puzzleShapeOf(options), elapsedMs: 42_000, hints: 1, progress })
 const wordSearch = (found = 0, revealed: RevealedLetter[] = []): SavedPuzzleBoard<'wordsearch'> => saved(GRID, { board: grid, found: grid.words.slice(0, found).map(({ id, start, end }) => ({ id, start, end })), revealed })
-const jumble = (index = 0, placed = 0): SavedPuzzleBoard<'jumble'> => {
+const jumble = (index = 0, placed = 0, clueShown = false): SavedPuzzleBoard<'jumble'> => {
   const puzzle = round.puzzles[index]
   const slots = puzzle.tiles.slice(0, placed).reduce((next, tile) => placeJumbleTile(next, tile.id), emptyJumbleSlots(puzzle))
-  return saved(ROUND, { round, index, slots, locked: [] })
+  return saved(ROUND, { round, index, slots, locked: [], clueShown })
 }
-const cryptogram = (written = false): SavedPuzzleBoard<'cryptogram'> => {
+const cryptogram = (written = false, clueShown = false): SavedPuzzleBoard<'cryptogram'> => {
   const open = code.cipherLetters.find((cipher) => !code.given.includes(cipher)) as string
   const guesses = written ? assignGuess(code, startingGuesses(code), code.given, open, 'Q') : startingGuesses(code)
-  return saved(CODE, { board: code, guesses, locked: [...code.given] })
+  return saved(CODE, { board: code, guesses, locked: [...code.given], clueShown })
 }
+
+// The board's answers given clues, for a Hint to show.
+const withClue = (board: SavedPuzzleBoard<'jumble'>): SavedPuzzleBoard<'jumble'> => ({ ...board, progress: { ...board.progress, round: { ...board.progress.round, puzzles: board.progress.round.puzzles.map((puzzle) => ({ ...puzzle, hint: 'A clue' })) } } })
+const withCodeClue = (board: SavedPuzzleBoard<'cryptogram'>): SavedPuzzleBoard<'cryptogram'> => ({ ...board, progress: { ...board.progress, board: { ...board.progress.board, hint: 'A clue' } } })
+const withoutClue = (board: SavedPuzzleBoard<'jumble'>): SavedPuzzleBoard<'jumble'> => ({ ...board, progress: { ...board.progress, round: { ...board.progress.round, puzzles: board.progress.round.puzzles.map(({ hint: _hint, ...puzzle }) => puzzle) } } })
 
 describe('puzzleShapeOf', () => {
   it("leaves the Pass & Play turn timer out of a puzzle's settings", () => {
@@ -53,6 +58,12 @@ describe('isPuzzleStarted', () => {
     expect(isPuzzleStarted('jumble', jumble(0, 1))).toBe(true)
     expect(isPuzzleStarted('jumble', jumble(1))).toBe(true)
     expect(isPuzzleStarted('cryptogram', cryptogram(true))).toBe(true)
+  })
+
+  // The first Hint, as Hangman's is a guess.
+  it('is true once Hint has shown the clue', () => {
+    expect(isPuzzleStarted('jumble', withClue(jumble(0, 0, true)))).toBe(true)
+    expect(isPuzzleStarted('cryptogram', withCodeClue(cryptogram(false, true)))).toBe(true)
   })
 })
 
@@ -84,8 +95,8 @@ describe('sanitizePuzzleBoards', () => {
         { id: grid.words[3].id, at: 2 }
       ])
     },
-    jumble: { 'profile-a': jumble(1, 2) },
-    cryptogram: { 'guest-p2': cryptogram(true) }
+    jumble: { 'profile-a': jumble(1, 2), 'profile-b': withClue(jumble(0, 0, true)) },
+    cryptogram: { 'guest-p2': withCodeClue(cryptogram(true, true)) }
   }
 
   it('passes valid boards through, through JSON as redux-persist stores them', () => {
@@ -124,13 +135,18 @@ describe('sanitizePuzzleBoards', () => {
     const badJumble = [
       { ...jumble(), progress: { ...jumble().progress, index: round.puzzles.length } },
       { ...jumble(), progress: { ...jumble().progress, slots: [999] } },
-      { ...jumble(0, 1), progress: { ...jumble(0, 1).progress, locked: [round.puzzles[0].letters.length - 1] } }
+      { ...jumble(0, 1), progress: { ...jumble(0, 1).progress, locked: [round.puzzles[0].letters.length - 1] } },
+      // Saved before the clue was a Hint, or showing a clue its answer doesn't have.
+      { ...jumble(), progress: { ...jumble().progress, clueShown: undefined } },
+      withoutClue(jumble(0, 0, true))
     ]
     for (const board of badJumble) expect(sanitizePuzzleBoards({ jumble: { [GUEST_PLAYER_KEY]: board } }, seated)).toEqual({})
 
     const badCode = [
       { ...cryptogram(), progress: { ...cryptogram().progress, guesses: { '?': 'A' } } },
-      { ...cryptogram(), progress: { ...cryptogram().progress, board: { ...code, cipherWords: code.cipherWords.slice(1) } } }
+      { ...cryptogram(), progress: { ...cryptogram().progress, board: { ...code, cipherWords: code.cipherWords.slice(1) } } },
+      { ...cryptogram(), progress: { ...cryptogram().progress, clueShown: undefined } },
+      { ...cryptogram(false, true), progress: { ...cryptogram(false, true).progress, board: { ...code, hint: undefined } } }
     ]
     for (const board of badCode) expect(sanitizePuzzleBoards({ cryptogram: { [GUEST_PLAYER_KEY]: board } }, seated)).toEqual({})
   })

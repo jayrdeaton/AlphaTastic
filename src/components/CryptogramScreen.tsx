@@ -186,8 +186,8 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const insets = useSafeAreaInsets()
   const { selectedPackKeys } = usePackSelection()
   const { options } = usePuzzleOptions(CRYPTOGRAM_GAME_ID)
-  const { win } = useGameHaptics()
-  const { playWin } = useSoundEffects()
+  const { correctGuess, win } = useGameHaptics()
+  const { playCorrect, playWin } = useSoundEffects()
   const recordSolve = useRecordPuzzleSolve(CRYPTOGRAM_GAME_ID)
   const slot = usePuzzleSlot(CRYPTOGRAM_GAME_ID, !turn)
   const draw = useCallback((): Game => ({ id: newPuzzleBoardId(), board: drawCryptogram(selectedPackKeys, options), options: puzzleShapeOf(options) }), [selectedPackKeys, options])
@@ -195,6 +195,9 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const [saved] = useState(() => slot.pickUp(options, selectedPackKeys))
   const [game, setGame] = useState<Game>(() => (saved ? { id: saved.id, board: saved.progress.board, options: saved.options } : draw()))
   const [hints, setHints] = useState(() => saved?.hints ?? 0)
+  // Whether Hint has shown the clue: the first Hint on a puzzle with one (Jay, 2026-12-16). Always shown in
+  // a Pass & Play turn, which has no Hint.
+  const [clueShown, setClueShown] = useState(() => saved?.progress.clueShown ?? false)
   // The same count, current the moment a hint is taken: a hint that places the last letter solves the
   // puzzle in the same press, before the state above has caught up, and the stats must count it.
   const hintsRef = useRef(hints)
@@ -219,6 +222,7 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
   const newPuzzle = useCallback(() => {
     setGame(draw())
     setCode(null)
+    setClueShown(false)
     setHints(0)
     hintsRef.current = 0
     setElapsedMs(null)
@@ -254,22 +258,32 @@ export const CryptogramScreen = ({ turn }: { turn?: PuzzleTurnProps } = {}): JSX
     hintsRef.current += 1
     setHints((count) => count + 1)
   }, [])
-  // The top pill's Hint, which the code on the board carries out.
+  // Hint: the clue first, on a puzzle with one, then a letter, which the code on the board carries out.
   const boardRef = useRef<PuzzleHintHandle>(null)
-  const revealLetter = useCallback(() => boardRef.current?.reveal(), [])
+  const clueHidden = !turn && Boolean(board?.hint) && !clueShown
+  const takeHint = useCallback(() => {
+    if (!clueHidden) {
+      boardRef.current?.reveal()
+      return
+    }
+    setClueShown(true)
+    handleHint()
+    correctGuess()
+    playCorrect()
+  }, [clueHidden, handleHint, correctGuess, playCorrect])
 
   // Kept as it's played, until it's solved.
   useEffect(() => {
     if (!board || elapsedMs !== null) return
-    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, progress: { board, guesses: code?.guesses ?? startingGuesses(board), locked: code?.locked ?? board.given } })
-  }, [slot, game, board, code, hints, elapsedMs, stopwatch])
+    slot.keep({ id: game.id, options: game.options, elapsedMs: stopwatch.elapsedMs(), hints, progress: { board, guesses: code?.guesses ?? startingGuesses(board), locked: code?.locked ?? board.given, clueShown } })
+  }, [slot, game, board, code, hints, clueShown, elapsedMs, stopwatch])
   const keepTime = useCallback((ms: number) => slot.keepTime(game.id, ms), [slot, game.id])
 
   if (!board) return <PuzzleUnavailable message='None of your selected packs has enough longer answers for a code.' onShown={turn?.onUnavailable} />
 
   const help = hints === 0 ? '' : hints === 1 ? ' with 1 hint' : ` with ${hints} hints`
   return (
-    <PuzzleBoardFrame boardId={game.id} difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint} onHint={turn ? undefined : revealLetter} hintDisabled={elapsedMs !== null} hintAccessibilityHint='Solves the selected code letter'>
+    <PuzzleBoardFrame boardId={game.id} difficultyTier={board.difficultyTier} packLabel={board.packLabel} hint={board.hint} clueShown={!clueHidden} onHint={turn ? undefined : takeHint} hintDisabled={elapsedMs !== null} hintAccessibilityHint={clueHidden ? 'Shows the clue' : 'Solves the selected code letter'}>
       <View style={[styles.body, { paddingBottom: insets.bottom + 8 }]}>
         {turn ? <PuzzleTurnClock durationMs={turnDurationMs(options)} running={!turnOver} onTimeUp={handleTimeUp} remainingRef={remainingRef} /> : null}
         <CryptogramBoardView key={game.id} ref={turn ? undefined : boardRef} board={board} initial={game.id === saved?.id ? saved.progress : undefined} frozen={elapsedMs !== null || turnOver} onSolved={handleSolved} onHint={handleHint} onProgress={handleProgress} />
