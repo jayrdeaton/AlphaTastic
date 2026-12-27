@@ -44,3 +44,46 @@ The rename is done in code, config, the repo, the folder, the Vercel project and
 ## Guest stats, upstream in every game (planned 2026-12-13)
 
 Jay, 2026-12-13: "abstract that upstream and do it in every game", of the Stats screen's Guest entry, which only CardTastic has. The plan is in `../React-Native-Game-Shell/.claude/CLAUDE.md`, "Guest stats in every game": the shell keeps a guest's stats for every game and `guestStats` goes. Here: `statsEngine`, `puzzleStatsSlice` and Hangman's stats write a guest's bucket the way they write a profile's (its Pass & Play guests are already keyed per seat, `guest-p2`), so Stats gets a Guest entry here too. Not in the 2026-12 release round. Jay's call when it's built: one Guest entry for every guest at a table, or one per seat.
+
+## Code review (2026-12-24)
+
+From the 2026-12-24 review of all eleven released apps. Everything here was found by reading the code, and none of it was reproduced on a device or a simulator. "Reported" marks an item from a reviewer pass that wasn't re-read line by line. `tsc`, ESLint and Jest pass locally (105 suites, 1742 tests).
+
+### Bugs, worst first
+
+- **Custom packs lose accents and hyphens (medium).** `buildCustomPuzzle` (`src/utils/customPacks.ts:73`) strips characters before it normalizes them, so "Café" is saved as "CAF" and "Spider-Man" as "SPIDERMAN". `src/components/PackEditorPage.tsx:138,145,152-156` validates with `normalizePhrase` the other way round, so a pack whose phrases are all accented passes the editor, saves `puzzles: []`, still calls `recordCustomPackCreated`, and never shows (`src/components/PacksScreen.tsx:133` filters on `count > 0`). Fix: one helper that normalizes first and strips second, used by both.
+- **A custom pack can be saved twice (low).** `saveCustomPack` (`src/utils/customPacks.ts:146-149`) has no duplicate check.
+- **`isCustomPackKey` can throw (low).** `src/utils/customPacks.ts:28,228` calls `key.startsWith` on a key that can be undefined.
+- **Adding a puzzle from the game has no error path (low).** `src/components/GameScreen.tsx:504` runs `void addCustomPuzzle(...).then(refreshCustomPacks)` with no catch, so a failed save shows nothing.
+- **The web export may revoke its link too early (low, plausible).** `src/utils/alphaTasticFile.ts:45-46` revokes the object URL right after `anchor.click()`.
+
+### Copies of shared code
+
+- **Alert helper.** `src/utils/alert.ts` is a copy of the helper other apps carry (reported).
+- **AsyncStorage Jest stub.** `src/__mocks__/@react-native-async-storage/async-storage.ts` is a seven-line stub that shadows the in-memory mock `@infinitetoken/jest-config` already provides. CardTastic, Lumber and SlingScan carry the same stub. Delete it and use the package's.
+- **BackHandler effects.** Seven screens each write their own `BackHandler` effect, and no package has a hook for it. One in `@rific/core` would do.
+- **`commaString`.** `src/utils/commaString.ts` is identical to CardTastic's and HexFleet's, and wrong for decimals (`1234.5678` gives `1,234.5,678`). One fixed copy belongs in `@rific/core`.
+- **Config plugins.** `plugins/withOptionalFeatures.js` is identical in five apps and `plugins/withGameCategory.js` matches HexFleet's. One config-plugin package would hold both.
+- **Haptics and sound gating.** `src/hooks/useGameHaptics.ts` calls expo-haptics directly, and the reason its comment gives is out of date. The sound hooks use `useAudioPool` although `@rific/feedback-press` has `useGatedAudioPool`.
+- **`isRecord`.** Defined in ten files here, and five more times across CardTastic, DuelTastic and PuckTastic. One belongs in `@rific/core`.
+- **Jest mocks.** The reanimated, gesture-handler, expo-router and worklets mocks are written per app (seven to nine variants of each across the fleet). They belong in `@infinitetoken/jest-config`.
+- **Readable color.** `src/utils/readableColor.ts` is one of four readable-color helpers in the fleet. `@rific/auto-paper` already exports `getContrastRatio` and `getLuminance`, so one helper belongs there.
+- **`SettingsSection`.** Duplicated with CardTastic and Crumby (reported).
+
+### Drift from the fleet
+
+- **Deleted-profile policy.** `PlayerRoster` (`src/hooks/useProfiles.tsx:76-101`) forgets every profile that leaves the roster, whether it was deleted here or in another game. `@tastic/shell` forgets only on a delete made on this device, so the packs keep the stats of a profile a sibling app deleted. One edge to know: `@tastic/profile` skips a failed read of the shared roster, but a missing or empty one reads as `[]`, and if that arrived after launch this app would forget every player. Not reproduced. See the decision below.
+- **Deploy workflow.** `deploy.yml` comes in two variants across the seven apps that have one, runs the tests twice per deploy, and runs on Node 22 while Vercel builds on a newer Node (there is no `engines` field or `.nvmrc`). One reusable workflow would cover all seven.
+- **`eas.json` CLI version.** `cli.version` is `>= 16.28.0` here and in SlingScan, and `>= 14.4.1` in Crumby and HowBig.
+- **`.fingerprintignore`.** Present and does nothing, as far as the review could tell: `@expo/fingerprint` 0.22.0 already hashes autolinked native modules as `package` sources under its default `balanced` preset. See the decision below.
+- **`.gitignore`.** One of eleven variants across the fleet. It is a fingerprint input, so align it only alongside a native build.
+- **Lint rules.** The feedback-press rule is off here. See the decision below. (The ban on hud's main entry, here and in CardTastic, is deliberate and not drift: these two apps don't install what that entry pulls in.)
+- **Nested ESLint plugin.** `eslint-plugin-simple-import-sort` 13 is installed beside the root's 14, because `@infinitetoken/eslint-config` pins `^13.0.0`. The fix is in the shared config.
+- **Packages behind.** Done 2026-12-27: all on their latest, with @tastic/shell 0.45.1 (`.claude/CLAUDE.md`, "Shell 0.45.1"). Both fingerprints moved, so phones need a new build.
+- **Web output and module type.** `web.output: single` and `"type": "module"` are outliers in the fleet (reported).
+
+### Decided by Jay (2026-12-27)
+
+- **A deleted profile takes its stats and unlocks with it, in every app.** One rule in `@tastic/shell`. For a profile deleted in another game, forget it only on an explicit record of the deletion, never because it is missing from the roster: a missing or empty shared roster reads as `[]`, and entries a version can't read are dropped one at a time. `@tastic/profile` has no such record yet (see its TODO.md). `PlayerRoster` here changes to match.
+- **Feedback-press lint rule: on for every app, through `@infinitetoken/eslint-config`.** It is on in AtlasTastic and Lumber only today.
+- **Remove `.fingerprintignore` at the next native build.** Compare `npx expo-updates fingerprint:generate` with and without it first. Decided for AlphaTastic, AtlasTastic, HexFleet and Lumber. Checked here on 2026-12-24: the fingerprint hashes masked-view by its `package.json`, not the manifest the ignore file names.
