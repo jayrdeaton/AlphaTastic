@@ -73,16 +73,18 @@ export const ShellSeatOne = (): null => {
   return null
 }
 
-// Everything kept per player follows the roster. A profile that leaves it, deleted on the Profiles
-// screen here or in another game, is forgotten: their settings, colors, waiting round, stats and
-// unlocked puzzles go, and any Pass & Play seat they held becomes a guest's. Waits for the shell's
-// launch reconcile, so a roster still being read never looks like a deletion.
+// A profile deleted on the Profiles screen here or in another game is forgotten: their settings, colors,
+// waiting round, stats and unlocked puzzles go, and any Pass & Play seat they held becomes a guest's. Only
+// on the shell's word that it was deleted (Jay, 2026-12-27): one that's just missing from the roster gives
+// up its seat and stops playing, and keeps the rest, since a missing or empty shared roster reads as no
+// profiles at all. Waits for the shell's launch reconcile, so a roster still being read moves nobody.
 export const PlayerRoster = (): null => {
   const store = useStore<RootState>()
-  const { loaded } = useShellProfiles()
+  const { loaded, deletedProfileIds } = useShellProfiles()
+  const dispatch = useDispatch()
   const roster = useProfiles()
   const { forgetPlayer, clearLeftGuestSeats } = usePlayerData()
-  const previousRef = useRef(roster)
+  const forgottenRef = useRef(new Set<string>())
 
   useEffect(() => {
     void clearLeftGuestSeats()
@@ -90,12 +92,16 @@ export const PlayerRoster = (): null => {
 
   useEffect(() => {
     if (!loaded) return
+    for (const profileId of deletedProfileIds) {
+      if (forgottenRef.current.has(profileId)) continue
+      forgottenRef.current.add(profileId)
+      void forgetPlayer(profileId)
+    }
     const state = store.getState()
     const kept = new Set(roster.map((profile) => profile.id))
-    const held = new Set([...previousRef.current.map((profile) => profile.id), state.activePlayer.profileId, ...state.round.pnp.session.players.map((player) => player.profileId)])
-    previousRef.current = roster
-    for (const profileId of held) if (profileId && !kept.has(profileId)) void forgetPlayer(profileId)
-  }, [loaded, roster, store, forgetPlayer])
+    if (state.activePlayer.profileId && !kept.has(state.activePlayer.profileId)) dispatch(activePlayerActions.setActivePlayer(null))
+    for (const { profileId } of state.round.pnp.session.players) if (profileId && !kept.has(profileId)) dispatch(roundActions.clearPnpProfile(profileId))
+  }, [loaded, roster, deletedProfileIds, store, dispatch, forgetPlayer])
 
   return null
 }

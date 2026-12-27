@@ -72,7 +72,7 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 
 ### Drift from the fleet
 
-- **Deleted-profile policy.** `PlayerRoster` (`src/hooks/useProfiles.tsx:76-101`) forgets every profile that leaves the roster, whether it was deleted here or in another game. `@tastic/shell` forgets only on a delete made on this device, so the packs keep the stats of a profile a sibling app deleted. One edge to know: `@tastic/profile` skips a failed read of the shared roster, but a missing or empty one reads as `[]`, and if that arrived after launch this app would forget every player. Not reproduced. See the decision below.
+- **Deleted-profile policy.** Done 2026-12-27, not released: `PlayerRoster` forgets a profile only when `@tastic/shell` says it was deleted (`deletedProfileIds`), here or in another game. One only missing from the roster gives up its seat and its turn as the player, and keeps its stats and unlocks.
 - **Deploy workflow.** `deploy.yml` comes in two variants across the seven apps that have one, runs the tests twice per deploy, and runs on Node 22 while Vercel builds on a newer Node (there is no `engines` field or `.nvmrc`). One reusable workflow would cover all seven.
 - **`eas.json` CLI version.** `cli.version` is `>= 16.28.0` here and in SlingScan, and `>= 14.4.1` in Crumby and HowBig.
 - **`.fingerprintignore`.** Present and does nothing, as far as the review could tell: `@expo/fingerprint` 0.22.0 already hashes autolinked native modules as `package` sources under its default `balanced` preset. See the decision below.
@@ -84,6 +84,6 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 
 ### Decided by Jay (2026-12-27)
 
-- **A deleted profile takes its stats and unlocks with it, in every app.** One rule in `@tastic/shell`. For a profile deleted in another game, forget it only on an explicit record of the deletion, never because it is missing from the roster: a missing or empty shared roster reads as `[]`, and entries a version can't read are dropped one at a time. `@tastic/profile` has no such record yet (see its TODO.md). `PlayerRoster` here changes to match.
+- **A deleted profile takes its stats and unlocks with it, in every app.** One rule in `@tastic/shell`. For a profile deleted in another game, forget it only on an explicit record of the deletion, never because it is missing from the roster: a missing or empty shared roster reads as `[]`, and entries a version can't read are dropped one at a time. Done 2026-12-27, not released.
 - **Feedback-press lint rule: on for every app, through `@infinitetoken/eslint-config`.** It is on in AtlasTastic and Lumber only today.
 - **Remove `.fingerprintignore` at the next native build.** Compare `npx expo-updates fingerprint:generate` with and without it first. Decided for AlphaTastic, AtlasTastic, HexFleet and Lumber. Checked here on 2026-12-24: the fingerprint hashes masked-view by its `package.json`, not the manifest the ignore file names.

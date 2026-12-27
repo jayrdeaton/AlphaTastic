@@ -46,6 +46,8 @@ const { mockAppGroup: appGroup } = jest.requireMock('expo-modules-core') as { mo
 
 const SHARED_KEY = 'group.com.infinitetoken.tastic:sharedProfiles'
 const shareRoster = (roster: Profile[]) => appGroup.data.set(SHARED_KEY, JSON.stringify(roster))
+const DELETED_KEY = 'group.com.infinitetoken.tastic:deletedProfiles'
+const shareDeleted = (...ids: string[]) => appGroup.data.set(DELETED_KEY, JSON.stringify(ids))
 const sharedRoster = (): Profile[] => JSON.parse(appGroup.data.get(SHARED_KEY) ?? '[]')
 
 const ALICE: Profile = { id: 'profile-a', name: 'Alice', color: '#9c27b0', tag: 'A', createdAt: 1, updatedAt: 1 }
@@ -142,11 +144,12 @@ describe('PlayerRoster and useProfilesActions', () => {
 
   describe('at launch', () => {
     // Deleted in another game: Hangman lets go of everything it kept for them.
-    it('forgets a profile the shared roster no longer has: the guest plays, their seat stays as a guest, and nothing of theirs is left', async () => {
+    it('forgets a profile deleted in another game: the guest plays, their seat stays as a guest, and nothing of theirs is left', async () => {
       const store = makeStore({ roster: [ALICE, BOB], seatedId: ALICE.id })
       seedAlice(store)
       store.dispatch(activePlayerActions.setActivePlayer(ALICE.id))
       shareRoster([BOB])
+      shareDeleted(ALICE.id)
       await renderProvider(store)
 
       expect(store.getState().profiles).toEqual([BOB])
@@ -157,7 +160,23 @@ describe('PlayerRoster and useProfilesActions', () => {
       expect(store.getState().round.pnp.session.players.map((player) => player.name)).toEqual(['Player 1', 'Player 2'])
     })
 
-    it('forgets an active player or a seat holding a profile no roster has, and leaves everyone else alone', async () => {
+    // Missing isn't deleted: a missing or empty shared roster reads as no profiles at all.
+    it('keeps everything of a profile only missing from the shared roster, but its seat and its turn as the player', async () => {
+      const store = makeStore({ roster: [ALICE, BOB], seatedId: ALICE.id })
+      seedAlice(store)
+      const before = aliceLeft(store)
+      store.dispatch(activePlayerActions.setActivePlayer(ALICE.id))
+      shareRoster([BOB])
+      await renderProvider(store)
+
+      expect(store.getState().profiles).toEqual([BOB])
+      expect(store.getState().activePlayer.profileId).toBeNull()
+      expect(seatProfiles(store)).toEqual([null, null])
+      expect(aliceLeft(store)).toEqual(before)
+      expect(removeItem).not.toHaveBeenCalledWith(`hangman:puzzle_unlocks_v1:${ALICE.id}`)
+    })
+
+    it('hands back an active player or a seat holding a profile no roster has, and leaves everyone else alone', async () => {
       const store = makeStore({ roster: [BOB], seatedId: ALICE.id })
       store.dispatch(activePlayerActions.setActivePlayer(ALICE.id))
       store.dispatch(playerSettingsActions.setDifficulty({ playerKey: BOB.id, difficulty: 'easy' }))
@@ -206,6 +225,7 @@ describe('PlayerRoster and useProfilesActions', () => {
 
       expect(store.getState().profiles).toEqual([BOB])
       expect(sharedRoster()).toEqual([BOB])
+      expect(JSON.parse(appGroup.data.get(DELETED_KEY)!)).toEqual([ALICE.id])
       expect(store.getState().activePlayer.profileId).toBeNull()
       expect(aliceLeft(store)).toEqual(ALICE_FORGOTTEN)
       expect(removeItem).toHaveBeenCalledWith(`hangman:puzzle_unlocks_v1:${ALICE.id}`)
@@ -256,6 +276,7 @@ describe('PlayerRoster and useProfilesActions', () => {
       expect(store.getState().activePlayer.profileId).toBe(ALICE.id)
 
       shareRoster([{ ...BOB, name: 'Bobby' }])
+      shareDeleted(ALICE.id)
       await returnToForeground()
 
       expect(store.getState().profiles).toEqual([{ ...BOB, name: 'Bobby' }])
