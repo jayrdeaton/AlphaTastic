@@ -93,7 +93,7 @@ Notes: `notes/shell-and-chrome.md`.
 - **Wrap gameplay dialogs in `ReadableAccent`,** which deepens a player color too pale to read on the card, and keep `CARD_BLUR_TINT` and the black dark-mode scrim: the board's art read through the default ones.
 - **Unlocks are toasts, never lines on a card:** one at a time, at the top, under the screen's header. A new full-screen header reports its height with `useToastHeader`, only while it's showing.
 - **The result card** (`RoundEndDialog`): Next is always reachable, however long the answer or the standings. Back beside it leaves with the session kept.
-- **Keep Awake:** every game's play screen calls core's `useKeepAwake('game')`. Without it the row in Settings does nothing on that board. `playRoute.test.tsx` checks all four, alone and at a table. The shell's next release does this for every game: once this app is on it, both calls go (the shell's `TODO.md`), and the tests stay.
+- **Keep Awake is the shell's:** its `PlayRoute` keeps the screen on over every game's board, so a play screen never calls `useKeepAwake` itself. `playRoute.test.tsx` checks all four, alone and at a table.
 
 ## Lettering
 

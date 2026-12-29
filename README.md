@@ -52,7 +52,7 @@ AlphaTastic (Hangman until November 2026) is an ad-free pack of word games for i
 | [`@tastic/achievements`](https://www.npmjs.com/package/@tastic/achievements) | Stats, the achievements catalog engine and its Redux slice |
 | [`@tastic/sprites`](https://www.npmjs.com/package/@tastic/sprites) | SVG fireworks burst on a win (the `./fireworks` subpath) |
 | [`@tastic/core`](https://github.com/jayrdeaton/React-Native-Game-Core) | The fleet's game foundation, which `@tastic/shell` and `@tastic/hud` build on |
-| [`@rific/core`](https://www.npmjs.com/package/@rific/core) | `safeBack` (back, or Home when there's nothing to go back to), Keep Awake on the board, and the shared foundation most of the `@rific` packages here depend on |
+| [`@rific/core`](https://www.npmjs.com/package/@rific/core) | `safeBack` (back, or Home when there's nothing to go back to), the Keep Awake setting, and the shared foundation most of the `@rific` packages here depend on |
 | [`@rific/auto-paper`](https://www.npmjs.com/package/@rific/auto-paper) | React Native Paper theming from a seed color and harmony, light/dark appearance, the color picker, dialogs and menus |
 | [`@rific/feedback-press`](https://www.npmjs.com/package/@rific/feedback-press) | Buttons, switches, and keyboard keys with haptic and sound feedback, game sounds, haptic and sound settings |
 | [`@rific/gestures`](https://www.npmjs.com/package/@rific/gestures) | Swiping a player away on the setup page (through `@tastic/shell`) |

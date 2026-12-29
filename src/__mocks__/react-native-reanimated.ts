@@ -1,6 +1,6 @@
 /* global jest */
 const RN = require('react-native')
-const { useRef } = require('react')
+const { useState } = require('react')
 const passthrough = (value: unknown) => value
 const passthroughLast = (...values: unknown[]) => values[values.length - 1]
 
@@ -26,10 +26,19 @@ const Animated = {
   // value. Anything that mutates .value from an event callback and expects a later render to
   // still see it (e.g. a Keyboard listener feeding an animated transform) breaks under that,
   // even though the real library handles it fine.
-  useSharedValue: (initial: unknown) => {
-    const ref: { current: { value: unknown } | null } = useRef(null)
-    if (ref.current === null) ref.current = { value: initial }
-    return ref.current
+  // It has get and set too, as the shell writes them.
+  useSharedValue: <T>(initial: T) => {
+    const [shared] = useState(() => {
+      const made = {
+        value: initial,
+        get: () => made.value,
+        set: (next: T | ((current: T) => T)) => {
+          made.value = typeof next === 'function' ? (next as (current: T) => T)(made.value) : next
+        }
+      }
+      return made
+    })
+    return shared
   },
   useAnimatedStyle: (updater?: () => unknown) => {
     try {

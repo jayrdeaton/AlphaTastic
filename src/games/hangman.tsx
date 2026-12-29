@@ -1,4 +1,3 @@
-import { useKeepAwake } from '@rific/core'
 import { type GameDefinition } from '@tastic/shell'
 import { useLocalSearchParams } from 'expo-router'
 import { JSX } from 'react'
@@ -20,7 +19,6 @@ const HangmanPlayScreen = (): JSX.Element => {
   const params = useLocalSearchParams<{ mode?: string; door?: string }>()
   const mode = parsePlayMode(params.mode)
   const door = params.door === undefined ? mode : parsePlayMode(params.door)
-  useKeepAwake('game')
   return <GameScreen key={`${mode}:${door}`} mode={mode} door={door} />
 }
 

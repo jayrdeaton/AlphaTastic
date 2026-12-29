@@ -1,4 +1,3 @@
-import { useKeepAwake } from '@rific/core'
 import type { GameDefinition, GamePreviewProps } from '@tastic/shell'
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ComponentType, JSX, useCallback } from 'react'
@@ -26,8 +25,6 @@ const puzzleGame = (id: PuzzleGameId, title: string, blurb: string, Screen: Comp
   const PlayScreen = (): JSX.Element => {
     const mode = parsePlayMode(useLocalSearchParams<{ mode?: string }>().mode)
     const { markActive, clearActive } = useActiveGame()
-    // A long think over a puzzle doesn't touch the screen, so a phone would lock on it (Settings' Keep Awake).
-    useKeepAwake('game')
     useFocusEffect(
       useCallback(() => {
         markActive(mode)
