@@ -337,13 +337,14 @@ describe('WordSearchScreen', () => {
   // Hangman's corners (Jay, 2026-11-19): Back to the setup screen, whose Ready deals a new grid, and the
   // Settings cog, where a New puzzle button used to be.
   it('leaves from Back and opens Settings from the cog, with no New puzzle button', async () => {
-    const { getByLabelText, queryByLabelText, queryByTestId } = await renderScreen()
+    const { getAllByLabelText, getByLabelText, queryByLabelText, queryByTestId } = await renderScreen()
     expect(queryByLabelText('New puzzle')).toBeNull()
 
     await fireEvent.press(getByLabelText('Settings'))
     expect(queryByTestId('dialog')).toBeTruthy()
 
-    await fireEvent.press(getByLabelText('Back'))
+    // The board's, under the page's own
+    await fireEvent.press(getAllByLabelText('Back')[0]!)
     expect(safeBack).toHaveBeenCalledTimes(1)
   })
 
@@ -388,7 +389,7 @@ describe('WordSearchScreen', () => {
     await setAppState('active')
     await fireEvent.press(screen.getByLabelText('Settings'))
     await act(async () => jest.advanceTimersByTime(60_000))
-    await fireEvent.press(screen.getByText('Done'))
+    await fireEvent.press(screen.getAllByLabelText('Back').at(-1)!)
     await act(async () => jest.advanceTimersByTime(5_000))
     for (let index = 0; index < mockGrid.board.words.length; index += 1) await findWord(index)
 

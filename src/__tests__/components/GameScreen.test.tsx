@@ -893,7 +893,7 @@ describe('GameScreen (solo)', () => {
       expect(revealed(screen)).toEqual(['_', '_', '_'])
       expect(solo().guessedLetters).toEqual([])
 
-      await fireEvent.press(screen.getByText('Done'))
+      await fireEvent.press(screen.getAllByLabelText('Back').at(-1)!)
       await guess(screen, ['D'])
       expect(revealed(screen)).toEqual(['D', '_', '_'])
     })

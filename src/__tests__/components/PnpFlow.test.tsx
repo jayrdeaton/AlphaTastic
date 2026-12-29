@@ -467,7 +467,7 @@ describe('GameScreen - pass and play', () => {
   })
 
   it('steps the prompt aside for Settings and brings it back with the half-typed word intact', async () => {
-    const { getByLabelText, getByTestId, getByText, queryByTestId } = await renderGame()
+    const { getAllByLabelText, getByLabelText, getByTestId, queryByTestId } = await renderGame()
 
     await fireEvent.changeText(getByTestId('pnp-answer-input'), 'BANANA BREAD')
     await fireEvent.changeText(getByTestId('pnp-hint-input'), 'Breakfast loaf')
@@ -479,7 +479,7 @@ describe('GameScreen - pass and play', () => {
     await fireEvent.press(getByLabelText('Settings'))
     expect(queryByTestId('pnp-answer-input')).toBeNull()
 
-    await fireEvent.press(getByText('Done'))
+    await fireEvent.press(getAllByLabelText('Back').at(-1)!)
     expect(getByTestId('pnp-answer-input').props.value).toBe('BANANA BREAD')
     expect(getByTestId('pnp-hint-input').props.value).toBe('Breakfast loaf')
     expect(getByTestId('pnp-answer-input').props.secureTextEntry).toBe(true)
@@ -490,13 +490,13 @@ describe('GameScreen - pass and play', () => {
 
   it('steps the hand-off aside for Settings too, and keeps the board locked while the sheet is up', async () => {
     const utils = await renderGame()
-    const { getByLabelText, getByText, queryByText } = utils
+    const { getAllByLabelText, getByLabelText, getByText, queryByText } = utils
 
     await writeWord(utils, 'CAT')
     await fireEvent.press(getByLabelText('Settings'))
     expect(queryByText("Player 2's Turn")).toBeNull()
 
-    await fireEvent.press(getByText('Done'))
+    await fireEvent.press(getAllByLabelText('Back').at(-1)!)
     await fireEvent.press(getByText('Ready'))
 
     // Mid-round, Settings locks the board as well: a tap behind the sheet guesses nothing.
@@ -504,7 +504,7 @@ describe('GameScreen - pass and play', () => {
     await guess(utils, ['C'])
     expect(pnpRound().guessedLetters).toEqual([])
 
-    await fireEvent.press(getByText('Done'))
+    await fireEvent.press(getAllByLabelText('Back').at(-1)!)
     await guess(utils, ['C'])
     expect(pnpRound().guessedLetters).toEqual(['C'])
   })
