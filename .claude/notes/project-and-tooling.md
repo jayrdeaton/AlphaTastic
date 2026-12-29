@@ -1,0 +1,100 @@
+# The project, its commands, the shared configs, the Jest mocks, CI and the Metro cache key
+
+Detail and history behind `.claude/CLAUDE.md`, moved here word for word on 2026-12-29. When two entries disagree, the later date wins.
+
+## Overview as it stood
+
+# CLAUDE.md
+
+This file provides guidance to Claude Code when working in this repository.
+
+# AlphaTastic (Hangman until 2026-11-25)
+
+**Read "AlphaTastic on @tastic/shell" below first: where an older section here disagrees with it about the root, Home, routes, Stats, Profiles or Settings, it wins.** Likewise, where an older section disagrees with "The shell's table (2026-12-10)" about the setup pages, the seats or Pass & Play's page, the newer one wins. The older sections still describe the games themselves accurately.
+
+An ad-free pack of word games (Expo/React Native): Hangman, plus prototypes of Word Search, Jumble and Cryptogram. Part of the `@rific`/`@tastic`/InfiniteToken app ecosystem. It depends on `@rific/auto-paper`, `@rific/feedback-press`, `@rific/focus-chain`, `@rific/gestures` (`SwipeToDismiss`, for swiping Pass & Play seats away; see "Pass & Play sessions"), `@rific/splash-gate`, `@rific/toaster`, `@rific/updater`, `react-native-sortables` (dragging Pass & Play seats into a new order, 2026-10-20; see "Pass & Play sessions" > The page), `@tastic/sprites` (the `./fireworks` subpath only, for the win-celebration burst; see `src/effects/FireworksCelebration.tsx`), `@tastic/hud` (the `./chrome` subpath only; see "Fleet chrome via `@tastic/hud/chrome`" below), and `@tastic/profile` (the fleet's player profiles, 0.16.2+: 0.16.1 added `OptionPickerOption`'s `color`, which the Single Player loadout's Difficulty rows use, and 0.16.2 tells a swatch renderer where it draws, so the chips stay flat; see "Players" below). `@tastic/sprites` was published as `@tastic/animations` until it was renamed; the old name is deprecated on npm, and Hangman switched on 2026-10-14 (the fireworks source is byte-identical). Still no Skia dependency: unlike the fleet's Skia-rendered games (BoxHockey, AirHockey, Snake), this app draws its gallows/word-reveal "modes" with `react-native-svg`, and `@tastic/sprites/fireworks` is itself SVG-based, so this app never depends on `@shopify/react-native-skia` at all. `@tastic/sprites` also has Skia-based subpaths (`./gravity`, `./shapes`, `./hockey`) that this app doesn't import; the package's subpaths keep each renderer's peer dependency scoped to only the apps that actually use it.
+
+**Expo has changed.** Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before writing any code - don't rely on general Expo knowledge, this app is on SDK 58 specifically (and expo-router 58: see "Routes and resume" below).
+
+## Commands
+
+```bash
+npm run lint          # expo lint .
+npm run fix            # expo lint . --fix
+npm run font           # rebuild assets/fonts/AlphaSketch.otf, the title font
+npm run icons          # redraw the icon and splash PNGs (scripts/buildIcons.swift)
+npm test               # Jest (105 suites, 1742 tests)
+npm run test:watch     # Jest --watchAll
+npm run typecheck      # tsc
+npm run verify         # lint + test + typecheck
+npm run doctor         # expo install --fix && expo-doctor
+npm start              # Expo dev server
+npm run client          # Expo dev server (dev client build)
+npm run build:web       # verify, then the web export for games.infinitetoken.com/alphatastic/
+```
+
+Always run `npm run lint` before finishing any task. This is an app (`"private": true`, no publish scripts) - `verify` doesn't include a build step.
+
+**Builds and OTA updates:** the `build` and `update` scripts are plain `eas build` and `eas update`, with profiles in `eas.json` (`development`, `preview`, `production`). Pass the profile through, e.g. `npm run build -- --profile preview` or `npm run update -- --branch production --environment production --message "..."`. Nothing in them runs `verify`, so run `npm run verify` first. An OTA update also bumps `otaVersion` in `src/constants/release.ts` (the version label players see), committed before publishing. They used to be `@rific/updater`'s `rific-updater-build`/`rific-updater-update` bins, which @rific/updater 0.7.0 removed; the package stays for its OTA update hook. `build:web` is the one exception: it chains `npm run verify &&` before the web export (see "Web on games.infinitetoken.com" below).
+
+## Tooling
+
+Onboarded onto the shared `@infinitetoken` config packages (`eslint-config`, `jest-config`, `tsconfig`) - previously hand-rolled its own `eslint-config-expo`-based config, `jest-expo`-preset-direct config, and `expo/tsconfig.base`-extending tsconfig, the same boilerplate pattern documented in every other migrated app's CLAUDE.md.
+
+`npx expo install --check` + `npx expo install --fix` + `npm update` were run as part of this pass - `expo install --fix` found real staleness (`expo` and `expo-updates` were each a patch behind). Confirmed clean afterward: `npx expo install --check` reports up to date, `npm outdated` shows `Current === Wanted` for every dependency (remaining `Latest` values are all major bumps outside declared ranges - a deliberate-upgrade decision, not routine maintenance).
+
+- `eslint.config.cjs` - `@infinitetoken/eslint-config/expo`, plus one genuine local override: an `ignores: ['**/*.generated.ts']` block, since `src/data/puzzleCatalog.generated.ts` is produced by a private companion scraper repo and copied in as-is ("Do not edit manually" - see its own header comment and README.md) rather than hand-written source. Confirmed this file genuinely exists before keeping the override; nothing else in the old hand-rolled config was a real deviation from the shared preset's boilerplate.
+- `tsconfig.json` - `extends: "@infinitetoken/tsconfig/expo"`, keeps the path-valued local bits (`paths`, `include`), plus a real `exclude: [".claude/worktrees"]`. Unlike apps where that entry was dropped because the directory was empty or absent, this repo currently has two real, populated worktree checkouts (`.claude/worktrees/frosty-gates-*`, `.claude/worktrees/funny-lumiere-*`) with 212 of their own `.ts`/`.tsx` files outside `node_modules` - confirmed with `ls`/`find` before keeping the entry, not assumed. No `@shopify/react-native-skia` redirect needed - this app doesn't depend on that package at all.
+- `jest.config.cjs` - `@infinitetoken/jest-config/expo`, no options at all - `jest.setup.cjs` and `roots` are both auto-detected/defaulted, and `moduleNameMapper` is auto-derived from `tsconfig.json`'s own `paths`.
+
+**`jest.config.ts` became `jest.config.cjs`** (a `.cjs` file already, actually - this app was already on `jest.config.cjs` pre-migration, one of the few in the fleet not on `.ts`, so there was no `ts-node`/`tsconfig.jest.json` baggage to remove here), **`tsconfig.json`'s `types` array was removed** (now defaulted by the shared preset), **and `prettier.config.js` was deleted** in favor of `"prettier": "@infinitetoken/eslint-config/prettier"` in `package.json` - all for the same reasons documented in BoxHockey's/Swirlio's CLAUDE.md. This app never had a `metro.config.js` at all, so there was nothing to check/delete there.
+
+**Native/Expo module mocks moved from inline `jest.mock()` calls in `jest.setup.cjs` into individual `src/__mocks__/*.ts` files**, ported verbatim from this app's own pre-migration `jest.setup.ts`: `react-native-reanimated`, `react-native-worklets`, `react-native` (the `PermissionsAndroid`/`Linking`/`AppState`/`Vibration`/`Modal` override), `@rific/scroll-view` (gone with the package, 2026-10-19), `@expo/vector-icons` (+ its `createIconSet`/`createIconSetFromFontello`/`build/createIconSet`/`build/MaterialCommunityIcons` deep imports), `@react-native-async-storage/async-storage`, `expo-audio`, `expo-blur`, `expo-font`, `expo-linking`, `expo-splash-screen`, `react-native-gesture-handler`, `react-native-keyboard-controller`, `react-native-safe-area-context`, `react-native-svg`, `react-native-sortables` (added 2026-10-20: `Sortable.Flex` and `Sortable.Handle` as plain Views carrying their props), `redux-persist` (+ its `integration/react` subpath), and `react-native-paper`'s two `MaterialCommunityIcon` build-path variants (`src/components/...`, `lib/commonjs/src/components/...` - the latter guarded in the original file's own try/catch, since that exact path was never real: there is no `lib/commonjs/src/` directory in the installed version at all). `jest.setup.cjs` now holds only genuine setup-file content: the `IS_REACT_ACT_ENVIRONMENT` flag, `unhandledRejection`/`uncaughtException` handlers, this app's own Animated-JS-driver-forcing patch, and its `NativeAnimatedModule.startAnimatingNode` synchronous-callback patch (both pre-existing, app-specific, and neither a `jest.mock()` call, so neither belonged in `src/__mocks__/`). The RAF/cancelAnimationFrame polyfills and no-factory `NativeAnimatedHelper` automock also carried over at the time were removed on 2026-10-02 as no-ops, see Testing.
+
+**A real regression, found and fixed as part of this migration: a manual mock under `src/__mocks__/` for a deep SUBPATH of a node_modules package is not reliably auto-applied the way a bare package-name mock is.** Every mock listed above for a *bare* package (`react-native-reanimated`, `expo-audio`, `redux-persist`, `@rific/scroll-view`, etc.) works with zero registration, matching this package's own documentation. But `2 of 30 suites` (`PackPuzzleList.test.tsx`, `PnpFlow.test.tsx`) started failing after the pure file-extraction pass, both on assertions sensitive to a react-native-paper `<Button icon='...'>`'s rendered text - instead of an empty icon slot, the raw MaterialCommunityIcons font glyph character showed up before the label. Confirmed directly, not guessed: a `console.warn` planted in the real (un-mocked) `@expo/vector-icons/build/MaterialCommunityIcons.js` and in react-native-paper's own compiled `MaterialCommunityIcon.js` fired during a failing test with a same-shaped mock file already sitting under `src/__mocks__/` for both, and did *not* fire once each was registered - and, separately, that `import * as RNPaper from 'react-native-paper'` (ESM, in real app/test code, transformed by `babel-preset-expo`) resolves to `react-native-paper/src/index.tsx`, while a plain `require.resolve('react-native-paper')` call resolves to `lib/commonjs/index.js` instead - two different real files, confirmed by the same technique. This app's own pre-migration `jest.setup.ts` never hit this, because it always registered every one of these subpaths with an explicit `jest.mock(path, factory)` call - the migration only moved the factory *bodies* out, and dropped the registration itself along with them. Fixed by keeping an explicit, no-factory `jest.mock('specifier')` call in `jest.setup.cjs` for every subpath mock (bare-package mocks still need none), so Jest is told to use the adjacent `src/__mocks__/` file rather than relying on auto-discovery. One further gap surfaced in the process and needed a fresh mock, not just a registration: `Theme.tsx` imports `@expo/vector-icons/MaterialCommunityIcons` (no `/build/`) directly to preload the icon font - a real module this app's own original `jest.setup.ts` never mocked either, but registering only the `/build/` subpath wasn't enough to stop *this* import from loading the real font-glyph component. That one is an inline factory in `jest.setup.cjs` rather than its own `src/__mocks__/` file, since a bare registration for it alone didn't reliably pick up an adjacent file either. **Flagged for Jay below** - this likely affects other already-migrated apps with subpath mocks (`redux-persist/integration/react`, `@expo/vector-icons/createIconSet`, etc.) that simply never had a test assertion sensitive enough to catch it.
+
+**Migrating onto `@infinitetoken/tsconfig/expo` turned on `noUnusedLocals` for the first time**, surfacing 19 dead `import React from 'react'` statements (leftover from before the `react-jsx` transform made them unnecessary) across `App.tsx`, `src/__tests__/App.test.tsx`, `src/components/GameVisual.tsx`, `src/components/SketchWord.tsx`, and 15 of the `src/modes/*.tsx` visual-mode files - removed (three of them, `jenga.tsx`/`snowflakes.tsx`/`stars.tsx`, kept their `{ useState }` named import, only the default `React` import was dead). Also one dead reduce-callback parameter, `src/modes/letters.tsx:22`'s `(acc, w, i) =>` - `w` was never read (the running cursor uses `widths[i - 1]` instead) - renamed to `_w` rather than removed, since the used `i` parameter comes after it positionally.
+
+**Migrating onto `typescript-eslint`'s `recommended` ruleset via the shared preset surfaced no new lint errors or warnings** - `npx eslint .` reports 0 problems both before and after the config swap.
+
+`@infinitetoken/eslint-config` (`^0.2.0`), `@infinitetoken/jest-config` (`^0.2.3`), and `@infinitetoken/tsconfig` (`^0.4.1`) are all on real published versions - never yalc-linked for this app.
+
+**`@rific/auto-paper` 0.13.4 (2026-10-19) picks the text on a colored fill by contrast.** It chose it (`getColorRoles`' `onColor`, every theme's `onPrimary`) by the color's own darkness alone, so the picker's Lime, Amber, Cyan and Sky got near-white text that all but vanished (1.96:1 on a light green Ready, from Jay's dialog audit); it now keeps light text while it reads at 2.5:1 (the fleet's reds, blues and greens keep theirs) and turns dark below that, in every fleet app once it takes the release. Tested here through yalc before the release, from a commit holding only that fix: `../React-Native-Auto-Paper`'s working tree still has the older, undecided chalk-and-marker palette tone work (2026-10-16, `paletteTone`, `getChalkboardColor`), uncommitted.
+
+**`@rific/gestures` was briefly yalc-linked while it was new (2026-10-18); now on the published `^0.1.3` (0.1.3 measures a view directly on the web if its first onLayout never comes; 0.1.1 threw in SwipeToDismiss on the web: its dist renamed a Reanimated hook, so a callback never became a worklet).** A new package (`../React-Native-Gestures`, github.com/jayrdeaton/React-Native-Gestures): `SwipeToDismiss`, lifted out of `@rific/toaster`, plus `usePinchZoom`/`PinchZoomView`, which Hangman doesn't use. Releases go through CI (trusted publishing on a `v*` tag, `jrd ship release patch`), like the other @rific packages.
+
+**`@rific/scroll-view` was briefly yalc-linked (`file:.yalc/@rific/scroll-view`) for a real bug - resolved 2026-09-11.** `ScrollViewProvider`'s `headerHeight` state could get stuck at `null` forever on web if a `<ScrollViewHeader>`'s `onLayout` simply never fired on the very first mount through Expo Router - every screen this app wraps in a `ScrollViewProvider` (`PackPuzzlesDrawer.tsx`, `PacksScreen.tsx`) stayed at `opacity: 0` until `headerHeight` resolved, so this was making this app's entire UI render invisible on first web load. Fixed in `ScrollViewProvider.tsx` itself with a `Platform.OS === 'web'`-gated effect that falls back to `setHeaderHeight(0)` two animation frames after mount if still `null` - see `React-Native-Scroll-View`'s own CLAUDE.md, "The web opacity-0 race `ScrollViewProvider` guards against," for the full reasoning. Now on the real published `@rific/scroll-view@0.7.1` (a patch - pure bug fix, no API change); the `.yalc/` link is gone. Hangman dropped `@rific/scroll-view` and `@rific/drawer` altogether on 2026-10-19, when Choose Packs and its pages became whole screens (see "Routes and resume" > Loadouts > Choose Packs).
+
+## Architecture
+
+```
+src/
+  app/          - thin expo-router routes (see "AlphaTastic on @tastic/shell")
+  games/        - the pack (pack.ts) and each game's definition for @tastic/shell
+  testUtils/    - Providers, the app's root for tests that render a screen on its own
+  components/   - UI components (the screens, game board, Choose Packs and its pages, dialogs, keyboard, providers)
+  constants/    - static config, game params, the achievements catalog
+  data/         - generated puzzle content (puzzleCatalog.generated.ts + JSON), copied in from a
+                  private companion repo - see README.md, not hand-edited here
+  effects/      - visual/animation effects
+  hooks/        - custom hooks (sound, redux-persist bindings, settings)
+  modes/        - react-native-svg word-reveal "modes" (classic, candle, flower, jenga, ...),
+                  modes/shared/ for primitives shared across them
+  redux/        - Redux Toolkit store, slices, persistence
+  types/        - shared TypeScript types
+  utils/        - puzzle catalog/picker logic, stats engine and validation, unlocks
+  __tests__/    - test suites
+  __mocks__/    - manual Jest mocks for native/Expo modules
+```
+
+## CI
+
+`.github/workflows/ci.yml` uses the shared reusable workflow (`infinitetoken/Workflows/.github/workflows/npm-ci.yml@v1`, defaults to `npm run verify`) - previously a hand-rolled workflow. The `ci` npm script was renamed to `verify` to match.
+
+## Metro cache key (2026-11-16)
+
+`metro.config.cjs` sets Metro's `cacheVersion` to a hash of this app's public config (`getConfig(__dirname, { isPublicConfig: true })`). It's the file's only job, so it isn't boilerplate. It's `.cjs` because this package is `"type": "module"`, where a `.js` config would be an ES module and export nothing. The shared ESLint preset lints `.cjs` files without CommonJS's globals, so it opens with `/* global __dirname */`. On the web, Expo writes the app config into expo-constants as it bundles (what `Constants.expoConfig` reads, the web tab title included), but Metro's cache key leaves the config out, and every app on this Mac shares one cache folder (`$TMPDIR/metro-cache`). So an app on the same package versions as another was served the other's config: Swirlio's dev server showed `<title>Labyrinth</title>` on 2026-11-16, and on 2026-10-14 every exported title read "LightCycles". The key keeps this app's cache apart from the others and refreshes it whenever the config changes (a version bump included), at the cost of one cold bundle after each change.
+
+- The same lines are in HexFleet, Lumber, CardTastic, DuelTastic, PuckTastic, Hangman (`metro.config.cjs`) and Swirlio. Drop them once Expo puts the app config in its own cache key.
+- Expo's fingerprint doesn't read Metro config, so this changes no runtime version and needs no native build.
+- Checked in Swirlio: with Labyrinth's entries in the cache, its dev server got a key of its own and served its own title and config. In the other apps only loading the config was checked.
