@@ -1,3 +1,4 @@
+import { KeepAwakeProvider } from '@rific/core'
 import { act, fireEvent, render } from '@testing-library/react-native'
 import { useLocalSearchParams } from 'expo-router'
 
@@ -96,5 +97,51 @@ describe("a game's How to Play on its board", () => {
     expect(screen.getByText(RULE_LINE[game])).toBeTruthy()
     await fireEvent.press(screen.getByText('Done'))
     expect(screen.queryByText(RULE_LINE[game])).toBeNull()
+  })
+})
+
+// The Keep Awake row in Settings does nothing on a board that doesn't ask for it: the puzzle games' never did,
+// so a phone locked in the middle of a long think.
+describe("a game's board and Keep Awake", () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+    store.dispatch(roundActions.reset())
+  })
+  afterEach(() => {
+    jest.useRealTimers()
+    jest.mocked(useLocalSearchParams).mockReturnValue({})
+  })
+
+  const renderAwake = async (game: GameId, mode: 'solo' | 'pnp', enabled: boolean) => {
+    store.dispatch(guideSlices[game].actions.markSeen(GUIDE_VERSION))
+    // What's holding the screen on, by tag, as expo-keep-awake counts it.
+    const held = new Set<string>()
+    const expoKeepAwake = { activateKeepAwakeAsync: async (tag?: string) => void held.add(tag!), deactivateKeepAwake: async (tag?: string) => void held.delete(tag!) }
+    jest.mocked(useLocalSearchParams).mockReturnValue({ game, mode })
+    const screen = await render(
+      <KeepAwakeProvider expoKeepAwake={expoKeepAwake} initialValue={{ enabled }}>
+        <Providers>
+          <LastActiveGameProvider>
+            <Play />
+          </LastActiveGameProvider>
+        </Providers>
+      </KeepAwakeProvider>
+    )
+    await wait(1000)
+    return { screen, held }
+  }
+
+  it.each(GAMES.flatMap(([game]) => [[game, 'solo'] as const, [game, 'pnp'] as const]))("keeps the screen on for %s's board (%s) until it's left", async (game, mode) => {
+    const { screen, held } = await renderAwake(game, mode, true)
+    expect(held.size).toBeGreaterThan(0)
+
+    await screen.unmount()
+    await wait(0)
+    expect(held.size).toBe(0)
+  })
+
+  it.each(GAMES)("lets the screen lock on %s's board with Keep Awake off", async (game) => {
+    const { held } = await renderAwake(game, 'solo', false)
+    expect(held.size).toBe(0)
   })
 })
