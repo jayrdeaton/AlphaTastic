@@ -87,3 +87,13 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 - **A deleted profile takes its stats and unlocks with it, in every app.** One rule in `@tastic/shell`. For a profile deleted in another game, forget it only on an explicit record of the deletion, never because it is missing from the roster: a missing or empty shared roster reads as `[]`, and entries a version can't read are dropped one at a time. Done 2026-12-27, not released.
 - **Feedback-press lint rule: on for every app, through `@infinitetoken/eslint-config`.** It is on in AtlasTastic and Lumber only today.
 - **Remove `.fingerprintignore` at the next native build.** Compare `npx expo-updates fingerprint:generate` with and without it first. Decided for AlphaTastic, AtlasTastic, HexFleet and Lumber. Checked here on 2026-12-24: the fingerprint hashes masked-view by its `package.json`, not the manifest the ignore file names.
+
+## With `@tastic/shell` 0.47.0: five tests close Settings the old way (2026-12-29)
+
+Settings is a full page in every shell game from 0.47.0 (any game whose settings scroll in the dialog gets the page, Jay). It closes with Back, not Done, so in `src/__tests__/components/` change:
+
+- `GameScreen.test.tsx` and `PnpFlow.test.tsx` (three), and `WordSearchScreen.test.tsx`'s timing test: `getByText('Done')` after opening Settings becomes `getAllByLabelText('Back').at(-1)!`, the page's Back over the board's. Add it to what each test unpacks.
+- `WordSearchScreen.test.tsx`, "leaves from Back and opens Settings from the cog": the last `getByLabelText('Back')` becomes `getAllByLabelText('Back')[0]!`.
+- `playRoute.test.tsx`'s Done is the rules sheet's, so it stays.
+
+Tried against the unreleased packages on 2026-12-29. No app code changes.
