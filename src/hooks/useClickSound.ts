@@ -1,26 +1,22 @@
-import { useSoundSettings } from '@rific/feedback-press'
 import { useAudioPool } from '@rific/feedback-press/audio'
-import { useCallback } from 'react'
+import { useSelector } from 'react-redux'
+
+import type { RootState } from '@/redux/store'
 
 // Relative, not the @/ alias - see useSoundEffects.ts's own comment on why static asset
 // requires in this codebase stick to plain relative paths.
 const CLICK_SOUND = require('../../assets/sounds/click.wav')
 
-// Scoped to its own hook, not folded into useSoundEffects.ts - Haptic.tsx (the only caller)
-// would otherwise also instantiate the four unused correct/wrong/win/loss players Game.tsx
-// already owns, since useAudioPlayer() allocates an independent native player per call site.
+// The app-wide press sound (PackRoot's useFeedbackSounds is the only caller). useAudioPool with the
+// store's Sound setting, not useGatedAudioPool: the shell calls this above the FeedbackPressProvider it
+// feeds, where useGatedAudioPool would read the package's default setting instead of the player's. The
+// provider checks the setting again before each press's sound.
+//
+// Its own hook, not part of useSoundEffects.ts, so the root doesn't make players for the four clips only
+// the boards play. No poolSize: fast typing on the on-screen keyboard overlaps clicks, which the
+// default covers.
 export const useClickSound = () => {
-  const { settings } = useSoundSettings()
-  // No poolSize override - this fires as the app-wide press sound via Haptic.tsx's
-  // FeedbackPressProvider, so a fast sequence of taps (e.g. typing on the on-screen keyboard)
-  // can retrigger it quickly. The default pool already covers that; poolSize: 1 would collapse
-  // back to a single shared player racing itself, the exact bug useAudioPool exists to prevent.
-  const rawPlay = useAudioPool(CLICK_SOUND)
-
-  const playClick = useCallback(() => {
-    if (!settings.enabled) return
-    rawPlay()
-  }, [settings.enabled, rawPlay])
-
+  const enabled = useSelector((state: RootState) => state.sound.enabled)
+  const playClick = useAudioPool(CLICK_SOUND, { enabled })
   return { playClick }
 }

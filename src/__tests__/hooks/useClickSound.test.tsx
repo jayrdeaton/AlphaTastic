@@ -1,12 +1,12 @@
-import { useSoundSettings } from '@rific/feedback-press'
+import { soundActions } from '@rific/feedback-press'
 import { act, renderHook, waitFor } from '@testing-library/react-native'
 import { createAudioPlayer } from 'expo-audio'
+import type { ReactNode } from 'react'
+import { Provider as ReduxProvider } from 'react-redux'
 
 import { useClickSound } from '@/hooks/useClickSound'
+import { store } from '@/redux/store'
 
-jest.mock('@rific/feedback-press', () => ({ ...jest.requireActual('@rific/feedback-press'), useSoundSettings: jest.fn() }))
-
-const mockUseSoundSettings = jest.mocked(useSoundSettings)
 // @rific/feedback-press/audio's useAudioPool builds its pool with createAudioPlayer (a plain
 // factory), not the useAudioPlayer hook.
 const mockCreateAudioPlayer = jest.mocked(createAudioPlayer)
@@ -30,14 +30,17 @@ const clickAndFlush = async (playClick: () => void) => {
 // queue's own task was even scheduled, and the test saw no player (2026-12-03).
 const waitForPlayer = () => waitFor(() => expect(mockCreateAudioPlayer).toHaveBeenCalledTimes(1))
 
+// The store alone, with no FeedbackPressProvider: the shell calls this hook above the one it feeds.
+const wrapper = ({ children }: { children: ReactNode }) => <ReduxProvider store={store}>{children}</ReduxProvider>
+
 describe('useClickSound', () => {
   beforeEach(() => {
     mockCreateAudioPlayer.mockClear()
+    store.dispatch(soundActions.initialize({ enabled: true }))
   })
 
   it('plays when sound is enabled', async () => {
-    mockUseSoundSettings.mockReturnValue({ settings: { enabled: true }, set: jest.fn() })
-    const { result } = await renderHook(() => useClickSound())
+    const { result } = await renderHook(() => useClickSound(), { wrapper })
     await waitForPlayer()
     const player = mockCreateAudioPlayer.mock.results[0].value
 
@@ -48,14 +51,17 @@ describe('useClickSound', () => {
     expect(player.play).toHaveBeenCalledTimes(1)
   })
 
-  it('no-ops when sound is disabled', async () => {
-    mockUseSoundSettings.mockReturnValue({ settings: { enabled: false }, set: jest.fn() })
-    const { result } = await renderHook(() => useClickSound())
-    await waitForPlayer()
-    const player = mockCreateAudioPlayer.mock.results[0].value
-
+  it('makes no player and plays nothing while sound is off, and plays once it is turned on', async () => {
+    store.dispatch(soundActions.initialize({ enabled: false }))
+    const { result } = await renderHook(() => useClickSound(), { wrapper })
     await clickAndFlush(result.current.playClick)
+    expect(mockCreateAudioPlayer).not.toHaveBeenCalled()
 
-    expect(player.play).not.toHaveBeenCalled()
+    await act(async () => {
+      store.dispatch(soundActions.initialize({ enabled: true }))
+    })
+    await waitForPlayer()
+    await clickAndFlush(result.current.playClick)
+    expect(mockCreateAudioPlayer.mock.results[0].value.play).toHaveBeenCalledTimes(1)
   })
 })

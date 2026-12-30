@@ -64,7 +64,7 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 - **BackHandler effects.** Seven screens each write their own `BackHandler` effect, and no package has a hook for it. One in `@rific/core` would do.
 - **`commaString`.** `src/utils/commaString.ts` is identical to CardTastic's and HexFleet's, and wrong for decimals (`1234.5678` gives `1,234.5,678`). One fixed copy belongs in `@rific/core`.
 - **Config plugins.** `plugins/withOptionalFeatures.js` is identical in five apps and `plugins/withGameCategory.js` matches HexFleet's. One config-plugin package would hold both.
-- **Haptics and sound gating.** `src/hooks/useGameHaptics.ts` calls expo-haptics directly, and the reason its comment gives is out of date. The sound hooks use `useAudioPool` although `@rific/feedback-press` has `useGatedAudioPool`.
+- **Haptics.** `src/hooks/useGameHaptics.ts` calls expo-haptics directly, and the reason its comment gives is out of date.
 - **`isRecord`.** Defined in ten files here, and five more times across CardTastic, DuelTastic and PuckTastic. One belongs in `@rific/core`.
 - **Jest mocks.** The reanimated, gesture-handler, expo-router and worklets mocks are written per app (seven to nine variants of each across the fleet). They belong in `@infinitetoken/jest-config`.
 - **Readable color.** `src/utils/readableColor.ts` is one of four readable-color helpers in the fleet. `@rific/auto-paper` already exports `getContrastRatio` and `getLuminance`, so one helper belongs there.

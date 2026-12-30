@@ -1,6 +1,4 @@
-import { useSoundSettings } from '@rific/feedback-press'
-import { useAudioPool } from '@rific/feedback-press/audio'
-import { useCallback } from 'react'
+import { useGatedAudioPool } from '@rific/feedback-press/audio'
 
 // Relative, not the @/ alias - these are static require() calls Metro's asset plugin has to
 // resolve at bundle time, and every other local-asset require in this codebase (app icons,
@@ -12,39 +10,16 @@ const WRONG_SOUND = require('../../assets/sounds/wrong.wav')
 const WIN_SOUND = require('../../assets/sounds/win.wav')
 const LOSS_SOUND = require('../../assets/sounds/loss.wav')
 
-// One useAudioPool(...) per clip, not a single pool whose source gets replaced per call - these
+// One useGatedAudioPool(...) per clip, not a single pool whose source gets replaced per call - these
 // can fire back-to-back (a fast player mashing letters) and each needs its own pool to restart or
 // overlap independently rather than racing a single shared player. No poolSize override: the
-// default already covers the fast-typing case this comment describes - a pool of 1 would collapse
-// back to a single shared player racing itself, the exact bug useAudioPool exists to prevent. The
-// setTimeout/seekTo(0) deferral this hook used to hand-roll now lives inside
-// @rific/feedback-press/audio's useAudioPool.
+// default already covers fast typing, and a pool of 1 would restart a clip still playing. The hook
+// checks the player's Sound setting, and makes no players while it's off.
 export const useSoundEffects = () => {
-  const { settings } = useSoundSettings()
-  const playCorrectRaw = useAudioPool(CORRECT_SOUND)
-  const playWrongRaw = useAudioPool(WRONG_SOUND)
-  const playWinRaw = useAudioPool(WIN_SOUND)
-  const playLossRaw = useAudioPool(LOSS_SOUND)
-
-  const playCorrect = useCallback(() => {
-    if (!settings.enabled) return
-    playCorrectRaw()
-  }, [settings.enabled, playCorrectRaw])
-
-  const playWrong = useCallback(() => {
-    if (!settings.enabled) return
-    playWrongRaw()
-  }, [settings.enabled, playWrongRaw])
-
-  const playWin = useCallback(() => {
-    if (!settings.enabled) return
-    playWinRaw()
-  }, [settings.enabled, playWinRaw])
-
-  const playLoss = useCallback(() => {
-    if (!settings.enabled) return
-    playLossRaw()
-  }, [settings.enabled, playLossRaw])
+  const playCorrect = useGatedAudioPool(CORRECT_SOUND)
+  const playWrong = useGatedAudioPool(WRONG_SOUND)
+  const playWin = useGatedAudioPool(WIN_SOUND)
+  const playLoss = useGatedAudioPool(LOSS_SOUND)
 
   return { playCorrect, playWrong, playWin, playLoss }
 }

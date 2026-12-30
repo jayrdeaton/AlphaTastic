@@ -46,7 +46,7 @@ jest.mock('redux-persist/integration/react')
 // package's own `exports` map has a `"react-native"` condition pointing at raw source, which
 // @react-native/jest-preset's custom resolver picks for this app, same "resolves differently
 // depending on the caller" shape already noted below for react-native-paper) fired repeatedly
-// while running this app's full suite. Left real, its `useAudioPool` hook defers building its
+// while running this app's full suite. Left real, its `useAudioPool` hook (and `useGatedAudioPool`, built on it) defers building its
 // player pool and every trigger behind real `setTimeout(0)` calls inside a mount effect; in any
 // test that merely renders a component using Game/Keyboard's click or pop sound (Game.test.tsx,
 // Keyboard.test.tsx, PacksScreen.test.tsx, PnpFlow.test.tsx, etc. - none of which care about
@@ -54,23 +54,24 @@ jest.mock('redux-persist/integration/react')
 // producing exactly the "Active timers... worker process failed to exit gracefully" warning Jest
 // reports and inflating those suites' run times into the hundreds of seconds.
 //
-// useClickSound.test.ts and usePopSound.test.ts are the deliberate exception: they exist
+// useClickSound.test.tsx, usePopSound.test.tsx and useSoundEffects.test.tsx are the deliberate exception: they exist
 // specifically to exercise useAudioPool's own real pooling/round-robin/timing behavior end to
 // end (against the already-mocked expo-audio createAudioPlayer above), asserting on real
-// createAudioPlayer call counts and ordering - a blanket stub breaks both files outright.
+// createAudioPlayer call counts and ordering - a blanket stub breaks them outright.
 // Confirmed empirically, not assumed: applying the blanket stub below with no carve-out turned
-// both files' tests (4 total) from passing to failing before this per-file branch was added.
+// their tests from passing to failing before this per-file branch was added.
 // `expect.getState().testPath` is already populated by the time this factory runs (confirmed by
-// logging it), so the two files needing the real module ask for it via jest.requireActual;
+// logging it), so the files needing the real module ask for it via jest.requireActual;
 // every other test file gets the inert stub.
 jest.mock('@rific/feedback-press/audio', () => {
   const testPath = expect.getState().testPath || ''
-  if (/[/\\](useClickSound|usePopSound)\.test\.ts$/.test(testPath)) {
+  if (/[/\\](useClickSound|usePopSound|useSoundEffects)\.test\.tsx$/.test(testPath)) {
     return jest.requireActual('@rific/feedback-press/audio')
   }
   return {
     __esModule: true,
-    useAudioPool: () => () => {}
+    useAudioPool: () => () => {},
+    useGatedAudioPool: () => () => {}
   }
 })
 // react-native-paper's own package entry resolves differently depending on the caller: a plain
