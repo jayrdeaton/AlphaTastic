@@ -17,7 +17,7 @@ Found during the 2026-10-14 README pass. The Title Case and em dash items were d
 Deferred to ship SDK 58 the same day:
 
 - **Check it on a device.** Verify, typecheck and an iOS prebuild pass, but nothing ran on hardware: launch (SDK 58's scene life cycle), the drawers opening and closing by drag and by backdrop tap (`@rific/drawer` 0.7.2), scrolling the pack and puzzle lists (`@rific/scroll-view` 0.9.2) and swiping a toast away (`@rific/toaster` 0.8.1). Those three only had their gesture-handler 3 peer ranges raised, and their tests mock gesture-handler.
-- **React Native 0.88 strict types.** This app's own code passes them since 2026-12-29 (check by type-checking with `customConditions: ["react-native"]` only). The errors still showing are in package source, fixed the same day and waiting on those packages' releases. What's left for the fleet is in TSConfig's TODO.md.
+- **React Native 0.88 strict types.** This app's own code passes them since 2026-12-29 (check by type-checking with `customConditions: ["react-native"]` only). So does every package it uses, since the 2026-12-30 releases. What's left for the fleet is in TSConfig's TODO.md.
 - **`alphaTasticFile.test.ts` stubs `document`.** It used to run under `@jest-environment jsdom`; React Native's jest setup now redefines `window`, which jsdom rejects, and jsdom can't load under the expo preset, so the file stubs the single `document.createElement('a')` call the download fallback makes. If more web-only tests need a DOM, find a way to run them in a real web environment (jest-expo's web preset, say) instead of growing the stub.
 
 
