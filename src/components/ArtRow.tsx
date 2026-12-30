@@ -1,5 +1,5 @@
 import { WELL_SHADOW } from '@tastic/hud/chrome'
-import { JSX, memo, useCallback, useMemo, useRef } from 'react'
+import { type ComponentRef, JSX, memo, useCallback, useMemo, useRef } from 'react'
 import { type LayoutChangeEvent, Platform, ScrollView, StyleSheet, View } from 'react-native'
 import { Text, useTheme } from 'react-native-paper'
 
@@ -32,7 +32,7 @@ export const ArtRow = memo(({ selected, onSelect, paused }: ArtRowProps): JSX.El
   const theme = useTheme()
   const { color, colors } = useArtColors()
   const modes = useMemo(() => (VISIBLE_MODES.some((mode) => mode.id === selected.id) ? VISIBLE_MODES : [selected, ...VISIBLE_MODES]), [selected])
-  const scroll = useRef<ScrollView>(null)
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const placed = useRef(false)
   const selectedIndex = Math.max(
     0,

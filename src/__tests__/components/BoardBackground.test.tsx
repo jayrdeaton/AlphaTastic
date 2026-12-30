@@ -1,6 +1,6 @@
 import { getBlendedColor, Provider } from '@rific/auto-paper'
 import { render } from '@testing-library/react-native'
-import { StyleSheet } from 'react-native'
+import { type StyleProp, StyleSheet, type ViewStyle } from 'react-native'
 import { type MD3Theme, useTheme } from 'react-native-paper'
 
 import { BoardBackground, boardColor } from '@/components/BoardBackground'
@@ -39,8 +39,8 @@ describe('BoardBackground', () => {
 
   const baseColor = async (appearance: 'light' | 'dark') => {
     const { getByTestId } = await renderBoard(appearance)
-    const [base] = getByTestId('board-background').children as unknown as { props: { style: unknown } }[]
-    return (StyleSheet.flatten(base.props.style) as { backgroundColor?: string }).backgroundColor
+    const [base] = getByTestId('board-background').children as unknown as { props: { style: StyleProp<ViewStyle> } }[]
+    return StyleSheet.flatten(base.props.style)?.backgroundColor
   }
 
   it("paints the theme's surface in light appearance, a whiteboard", async () => {

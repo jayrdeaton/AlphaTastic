@@ -631,7 +631,7 @@ describe('LoadoutScreen (Single Player)', () => {
       const colors = packGroupColors(packs[0].group, screen.theme)
 
       expect(badge().icon).toBe(packGroupIcon(packs[0].group))
-      expect(StyleSheet.flatten(badge().style).backgroundColor).toBe(colors.color)
+      expect(StyleSheet.flatten(badge().style)?.backgroundColor).toBe(colors.color)
       expect(cardFill(screen)).toBe(colors.container)
     })
 
@@ -644,7 +644,7 @@ describe('LoadoutScreen (Single Player)', () => {
       const screen = await renderLoadoutWithTheme()
 
       expect(badge().icon).toBe('format-list-checks')
-      expect(StyleSheet.flatten(badge().style).backgroundColor).toBe(screen.theme.colors.tertiary)
+      expect(StyleSheet.flatten(badge().style)?.backgroundColor).toBe(screen.theme.colors.tertiary)
       expect(cardFill(screen)).toBe(screen.theme.colors.tertiaryContainer)
     })
   })

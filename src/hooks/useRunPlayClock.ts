@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { AppState, type AppStateStatus } from 'react-native'
+import { AppState } from 'react-native'
 
 import type { PlayClock } from '@/utils/playClock'
 
@@ -18,7 +18,7 @@ export const useRunPlayClock = (clock: PlayClock, running: boolean, onStop?: (el
       clock.setRunning(next)
       if (was && !next) onStopRef.current?.(clock.elapsedMs())
     }
-    const sync = (state: AppStateStatus) => set(running && state !== 'background' && state !== 'inactive')
+    const sync = (state: string | null | undefined) => set(running && state !== 'background' && state !== 'inactive')
     sync(AppState.currentState)
     const subscription = AppState.addEventListener('change', sync)
     return () => {

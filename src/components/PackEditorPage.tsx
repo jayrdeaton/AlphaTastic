@@ -203,7 +203,7 @@ const PackEditorForm = ({ editingKey, onSaved, onCancel, onDelete, onShare }: Pa
             // commit time), not synchronously during render, so it's fine here.
             ref={(el: Parameters<typeof answerRef>[0]) => {
               answerRef(el)
-              if (isLast) lastAnswerElRef.current = el
+              if (isLast) lastAnswerElRef.current = el as { focus: () => void } | null
             }}
             onSubmitEditing={focusHint}
             blurOnSubmit={answerBlurOnSubmit}
