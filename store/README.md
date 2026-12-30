@@ -159,7 +159,7 @@ If HangmanTastic was ever sent to App Review, add after the first paragraph what
 - **Material Design Icons** (Apache 2.0, through `@expo/vector-icons`).
 - **The sound effects** in `assets/sounds/` are Jay's own: all six are byte-identical to the set he made for the Tastic games, `~/Developer/Sounds/soft/` (checked 2026-12-15).
 
-**Pricing and Availability:** Free, every territory but China mainland (an ICP filing and a game approval number, which need a Chinese entity) and Vietnam (a game license through a local company). Apple Silicon Mac and Apple Vision Pro unticked: the app has never been run on either.
+**Pricing and Availability:** Free, every territory but China mainland (an ICP filing and a game approval number, which need a Chinese entity) and Vietnam (a game license through a local company). Apple Silicon Mac unticked for now: not yet run on a Mac. Mac goes on once Jay has run the app on his own Mac (decided 2026-12-30: app by app, starting with How Big?): same build, same version number, only the tick changes. Apple Vision Pro stays unticked: never run on it.
 
 **App Compliance** (General > App Compliance): China mainland's Security Assessment and AI Generated or Synthetic Content, both No: the app isn't offered in China mainland and has neither feature.
 
