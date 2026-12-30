@@ -1,9 +1,9 @@
 import { FadingScrollView, useAutoPaperTheme } from '@rific/auto-paper'
-import { Button } from '@rific/feedback-press'
+import { Button, Pressable } from '@rific/feedback-press'
 import { DialogHeader, overlayActionStyles, OverlayBackdrop, OverlayCard } from '@tastic/hud/chrome'
 import { type GameRulesProps, useAtComputer } from '@tastic/shell'
 import { type ComponentType, JSX, useEffect, useRef } from 'react'
-import { BackHandler, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { BackHandler, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Portal, Text } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -58,7 +58,7 @@ export const RulesSheet = ({ game, visible, onDismiss }: GameRulesProps & { game
   return (
     <Portal>
       <OverlayBackdrop style={styles.overlay}>
-        <Pressable accessibilityLabel='Close rules' accessibilityRole='button' onPress={onDismiss} style={StyleSheet.absoluteFill} />
+        <Pressable accessibilityLabel='Close rules' accessibilityRole='button' hapticDisabled soundDisabled onPress={onDismiss} style={StyleSheet.absoluteFill} />
         <OverlayCard accessibilityViewIsModal style={[styles.card, { maxHeight }]}>
           {/* No scroll bar: on the web it sat over the ends of the lines, and the fade says there's more. */}
           <FadingScrollView testID='rules-scroll' style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>

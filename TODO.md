@@ -68,7 +68,6 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 - **`isRecord`.** Defined in ten files here, and five more times across CardTastic, DuelTastic and PuckTastic. One belongs in `@rific/core`.
 - **Jest mocks.** The reanimated, gesture-handler, expo-router and worklets mocks are written per app (seven to nine variants of each across the fleet). They belong in `@infinitetoken/jest-config`.
 - **Readable color.** `src/utils/readableColor.ts` is one of four readable-color helpers in the fleet. `@rific/auto-paper` already exports `getContrastRatio` and `getLuminance`, so one helper belongs there.
-- **`SettingsSection`.** Duplicated with CardTastic and Crumby (reported).
 
 ### Drift from the fleet
 
@@ -77,13 +76,13 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 - **`eas.json` CLI version.** `cli.version` is `>= 16.28.0` here and in SlingScan, and `>= 14.4.1` in Crumby and HowBig.
 - **`.fingerprintignore`.** Present and does nothing, as far as the review could tell: `@expo/fingerprint` 0.22.0 already hashes autolinked native modules as `package` sources under its default `balanced` preset. See the decision below.
 - **`.gitignore`.** One of eleven variants across the fleet. It is a fingerprint input, so align it only alongside a native build.
-- **Lint rules.** The feedback-press rule is off here. See the decision below. (The ban on hud's main entry, here and in CardTastic, is deliberate and not drift: these two apps don't install what that entry pulls in.)
-- **Nested ESLint plugin.** `eslint-plugin-simple-import-sort` 13 is installed beside the root's 14, because `@infinitetoken/eslint-config` pins `^13.0.0`. The fix is in the shared config.
+- **Lint rules.** The feedback-press rule is on here since 2026-12-30, from `@infinitetoken/eslint-config` 0.3.0's `/expo` preset. (The ban on hud's main entry, here and in CardTastic, is deliberate and not drift: these two apps don't install what that entry pulls in.)
+- **Nested ESLint plugin.** Done 2026-12-30: `@infinitetoken/eslint-config` 0.3.0 takes `eslint-plugin-simple-import-sort` 14, so only one is installed.
 - **Packages behind.** Done 2026-12-27: all on their latest, with @tastic/shell 0.45.1 (`.claude/CLAUDE.md`, "Shell 0.45.1"). Both fingerprints moved, so phones need a new build.
 - **Web output and module type.** `web.output: single` and `"type": "module"` are outliers in the fleet (reported).
 
 ### Decided by Jay (2026-12-27)
 
 - **A deleted profile takes its stats and unlocks with it, in every app.** One rule in `@tastic/shell`. For a profile deleted in another game, forget it only on an explicit record of the deletion, never because it is missing from the roster: a missing or empty shared roster reads as `[]`, and entries a version can't read are dropped one at a time. Done 2026-12-27, not released.
-- **Feedback-press lint rule: on for every app, through `@infinitetoken/eslint-config`.** It is on in AtlasTastic and Lumber only today.
+- **Feedback-press lint rule: on for every app, through `@infinitetoken/eslint-config`.** Done here 2026-12-30, not released: its 1 raw pressable is feedback-press's.
 - **Remove `.fingerprintignore` at the next native build.** Compare `npx expo-updates fingerprint:generate` with and without it first. Decided for AlphaTastic, AtlasTastic, HexFleet and Lumber. Checked here on 2026-12-24: the fingerprint hashes masked-view by its `package.json`, not the manifest the ignore file names.

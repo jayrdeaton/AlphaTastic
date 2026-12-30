@@ -1,17 +1,16 @@
 import { HarmonyPicker, useAutoPaperTheme, useThemeSettings } from '@rific/auto-paper'
-import { Button, SegmentedButtons } from '@rific/feedback-press'
+import { Button, SegmentedButtons, SettingsSection } from '@rific/feedback-press'
 import { JSX } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Text } from 'react-native-paper'
 
+import { labelType } from '@/constants/typography'
 import { useActivePlayer } from '@/hooks/useActivePlayer'
 import { useCatalogActions } from '@/hooks/useCatalog'
 import { useKeyboardLayout } from '@/hooks/useKeyboardLayout'
 import { alert } from '@/utils/alert'
 import { pickAlphaTasticFile, shareProgressBackupFile } from '@/utils/alphaTasticFile'
 import { mergePuzzleUnlocks, parseProgressBackup } from '@/utils/unlocks'
-
-import { SettingsSection } from './SettingsSection'
 
 const KEYBOARD_BUTTONS = [
   { value: 'qwerty', label: 'QWERTY' },
@@ -55,15 +54,15 @@ export const SettingsSections = (): JSX.Element => {
     <>
       {/* How the player's two other colors are drawn from their color (the picker's color page has no
           harmony control): icons only, since six labels don't fit the sheet. */}
-      <SettingsSection label='HARMONY'>
+      <SettingsSection label='Harmony' labelStyle={labelType}>
         <HarmonyPicker value={themeSettings.harmony} onChange={(harmony) => setThemeSettings({ harmony })} showLabels={false} />
       </SettingsSection>
-      <SettingsSection label='KEYBOARD'>
+      <SettingsSection label='Keyboard' labelStyle={labelType}>
         <SegmentedButtons value={layout} onValueChange={(value) => setLayout(value as typeof layout)} buttons={KEYBOARD_BUTTONS} />
       </SettingsSection>
       {/* Outlined, like the sheet's own Check for Updates. The file holds the unlocked puzzles only:
           stats and achievements aren't in it. */}
-      <SettingsSection label='BACKUP'>
+      <SettingsSection label='Backup' labelStyle={labelType}>
         <View style={styles.backupButtons}>
           <Button mode='outlined' icon='export-variant' onPress={() => void handleExport()} style={styles.backupButton}>
             Export
