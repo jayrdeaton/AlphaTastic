@@ -1,3 +1,5 @@
+import '@/utils/reviewPrompt'
+
 import { setReloadSplash } from '@rific/updater'
 import { RootLayout } from '@tastic/shell'
 import { JSX } from 'react'

@@ -15,6 +15,7 @@ import type { RoundProgress } from '@/redux/roundSlice'
 import type { GameMode } from '@/types/gameModes'
 import { pickHintLetter } from '@/utils/hangmanHint'
 import type { PuzzleDifficultyTier } from '@/utils/puzzleCatalog'
+import { useGoodMoment } from '@/utils/reviewPrompt'
 
 import { useRegisterBoardHint } from './BoardHint'
 import { Keyboard } from './Keyboard'
@@ -142,6 +143,8 @@ export const Game = ({ onStop, onSolved, onLost, onProgress, initialGuessedLette
         : undefined,
     [onBack]
   )
+  // A solved puzzle counts toward asking for a rating, once its card is up.
+  useGoodMoment(outcome === 'win' && dialogReady && !roundEndDismissed)
   // Bumped every time the celebration effect finishes a cycle, which remounts CelebrationView
   // (keyed on this value below) to start a fresh cycle - keeping the effect running for as long
   // as outcome stays 'win', i.e. for as long as the win dialog is open.

@@ -241,6 +241,16 @@ Notes: `notes/web.md`.
 - **Seen, not fixed** (minor): removing a seat with a turn waiting in a puzzle game says "The word waiting on the board goes too.", Hangman's words.
 - **Most of this has only been checked on the web.** Not on a device: Jumble's drag, dragging and swiping seats, the opening sweep, Android back. `TODO.md` has the list.
 
+## Asking for a rating
+
+`@rific/review-prompt` asks for a store rating after three good moments, three days after the first launch, once a version and 120 days apart. Not released yet, and not seen in a build of this app.
+
+- **What counts here:** a puzzle solved, once its card is up: Hangman's (`Game.tsx`, Pass & Play too) and the puzzle games' (`PuzzleSolvedCelebration`). A timed Pass & Play turn in the puzzle games doesn't count.
+- **`useGoodMoment` (`src/utils/reviewPrompt.ts`) waits a beat first,** and leaving or playing again before then drops it, so the prompt can't come up over the next game.
+- **Never from a button, and never a question first** ("Do you like this game?"): Google Play doesn't allow the question, and the system may show nothing.
+- **The root layout imports `src/utils/reviewPrompt.ts`,** since creating the prompt is what notes the day the app was first opened. On the web it does nothing.
+- **`expo-store-review` is native,** so this needs a new build: an over-the-air update made after it doesn't reach the builds before it.
+
 ## Index of the notes
 
 Every section title this file had before 2026-12-29, by the file in `.claude/notes/` that has it now.

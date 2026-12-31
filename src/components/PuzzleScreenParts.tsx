@@ -12,6 +12,7 @@ import { DEFAULT_CELEBRATION } from '@/effects/registry'
 import { useRunPlayClock } from '@/hooks/useRunPlayClock'
 import { safeBack } from '@/utils/navigation'
 import { createPlayClock, type PlayClock } from '@/utils/playClock'
+import { useGoodMoment } from '@/utils/reviewPrompt'
 import { gameShell } from '@/utils/webLayout'
 
 import { type BoardHint, HintCornerButton } from './BoardHint'
@@ -40,6 +41,9 @@ export const PuzzleSolvedCelebration = ({ message, onNext }: { message: string; 
     const timeout = setTimeout(() => setCardVisible(true), SOLVED_CARD_DELAY_MS)
     return () => clearTimeout(timeout)
   }, [])
+
+  // A solved puzzle counts toward asking for a rating, once its card is up.
+  useGoodMoment(cardVisible && !leaving)
 
   // The web keeps a left screen mounted, so leaving takes the fireworks down itself.
   const handleBack = () => {
